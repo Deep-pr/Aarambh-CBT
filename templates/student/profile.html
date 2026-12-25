@@ -1,0 +1,513 @@
+{% extends 'layouts/portal_shell.html' %}
+{% block title %}@{{ user.username }} &bull; Profile &amp; Settings | Aarambh CBT{% endblock %}
+{% block page_heading %}Profile &amp; Settings{% endblock %}
+
+{% block portal_content %}
+<div class="max-w-5xl mx-auto space-y-6 animate-fade-up">
+    <!-- Instagram-Inspired Profile Header -->
+    <section class="saas-card p-6 sm:p-8 space-y-6">
+        <div class="flex flex-col md:flex-row md:items-center gap-6 md:gap-10">
+            <!-- Left: Story-Ring Circular Avatar -->
+            <div class="flex justify-center md:justify-start shrink-0">
+                <div class="relative group">
+                    <div class="ig-story-ring">
+                        <div class="w-24 h-24 sm:w-32 sm:h-32 rounded-full overflow-hidden ring-4 ring-white bg-gradient-to-br {{ user.avatar_gradient_class }} flex items-center justify-center text-white font-extrabold text-3xl">
+                            {% if user.avatar %}
+                                <img id="hero-avatar-img" src="{{ user.avatar.url }}" alt="{{ user.get_full_name|default:user.username }}" class="w-full h-full object-cover">
+                                <span id="hero-avatar-initials" class="hidden">{{ user.initials }}</span>
+                            {% else %}
+                                <img id="hero-avatar-img" src="" alt="{{ user.get_full_name|default:user.username }}" class="hidden w-full h-full object-cover">
+                                <span id="hero-avatar-initials">{{ user.initials }}</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <button type="button" id="hero-avatar-camera-btn" title="Change profile photo"
+                            class="absolute bottom-1 right-1 w-9 h-9 rounded-full bg-navy-900 hover:bg-sky-600 text-white shadow-md ring-2 ring-white flex items-center justify-center transition-all group-hover:scale-105">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Right: Handle Row, Metrics Strip & Bio -->
+            <div class="flex-1 min-w-0 space-y-4">
+                <!-- Row 1: Username Handle + Verified Check + IG Action Pills -->
+                <div class="flex flex-wrap items-center justify-center md:justify-start gap-2.5">
+                    <div class="flex items-center gap-1.5 mr-1">
+                        <span class="text-lg sm:text-xl font-bold text-navy-900 tracking-tight">{{ user.username }}</span>
+                        {% if user.is_email_verified %}
+                            <span title="Verified Email Account" class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-sky-500 text-white">
+                                <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                            </span>
+                        {% endif %}
+                    </div>
+
+                    <button type="button" data-jump-tab="overview"
+                            class="ig-pill-btn btn-press px-4 py-1.5 rounded-lg text-xs font-semibold">
+                        Edit profile
+                    </button>
+                    <button type="button" data-jump-tab="security"
+                            class="ig-pill-btn btn-press px-3.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5">
+                        <svg class="w-3.5 h-3.5 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                        Settings
+                    </button>
+                    <a href="{% url 'students:dashboard' %}"
+                       class="btn-press px-4 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-xs font-semibold shadow-sm">
+                        Attempt Tests
+                    </a>
+                </div>
+
+                <!-- Row 2: Instagram Inline Stats Strip (Strictly respects unreleased score gating) -->
+                <div class="grid grid-cols-4 sm:flex sm:flex-wrap items-center justify-center md:justify-start gap-3 sm:gap-7 py-2 border-y border-slate-100 text-center sm:text-left">
+                    <div>
+                        <span class="font-extrabold text-sm sm:text-base text-navy-900">{{ completed_attempts_count }}</span>
+                        <span class="block sm:inline text-[11px] sm:text-xs text-slate-500 sm:ml-1">tests</span>
+                    </div>
+                    <div>
+                        <span class="font-extrabold text-sm sm:text-base text-navy-900">{{ bookmarked_count }}</span>
+                        <span class="block sm:inline text-[11px] sm:text-xs text-slate-500 sm:ml-1">saved</span>
+                    </div>
+                    <div>
+                        <span class="font-extrabold text-sm sm:text-base text-navy-900">{{ profile.daily_study_goal_minutes }}m</span>
+                        <span class="block sm:inline text-[11px] sm:text-xs text-slate-500 sm:ml-1">daily goal</span>
+                    </div>
+                    <div>
+                        {% if released_count > 0 %}
+                            <span class="font-extrabold text-sm sm:text-base text-emerald-700">{{ released_count }}</span>
+                            <span class="block sm:inline text-[11px] sm:text-xs text-emerald-700 sm:ml-1">released ({{ released_avg_accuracy }}%)</span>
+                        {% else %}
+                            <span class="font-extrabold text-sm sm:text-base text-slate-700">0</span>
+                            <span class="block sm:inline text-[11px] sm:text-xs text-slate-500 sm:ml-1">released</span>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Row 3: Bio, Identity Tag & Location -->
+                <div class="space-y-1.5 text-center md:text-left">
+                    <div class="flex flex-wrap items-center justify-center md:justify-start gap-2">
+                        <h1 class="text-sm sm:text-base font-bold text-navy-900">{{ user.get_full_name|default:user.username }}</h1>
+                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-800 border border-sky-200">
+                            {{ profile.get_target_exam_display }} &bull; {{ profile.target_year }}
+                        </span>
+                        <span class="font-mono text-[11px] font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                            {{ profile.roll_number }}
+                        </span>
+                    </div>
+                    {% if user.bio %}
+                        <p class="text-xs sm:text-sm text-slate-700 leading-relaxed">{{ user.bio }}</p>
+                    {% else %}
+                        <p class="text-xs text-slate-400">Add a study bio in Edit profile to display your target goal here.</p>
+                    {% endif %}
+                    <div class="flex flex-wrap items-center justify-center md:justify-start gap-x-3 gap-y-1 text-xs text-slate-500">
+                        {% if profile.institution %}
+                            <span class="font-medium text-navy-800">{{ profile.institution }}</span>
+                        {% endif %}
+                        {% if profile.city or profile.state %}
+                            <span>&bull; {{ profile.city }}{% if profile.city and profile.state %}, {% endif %}{{ profile.state }}</span>
+                        {% endif %}
+                        <span>&bull; {{ user.email }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Instagram Story Highlights Strip -->
+        <div class="pt-3 border-t border-slate-100 flex items-center gap-5 overflow-x-auto no-scrollbar pb-1">
+            <button type="button" data-jump-tab="overview" class="ig-highlight-item flex flex-col items-center gap-1.5 shrink-0">
+                <span class="ig-highlight-ring">
+                    <span class="w-14 h-14 rounded-full bg-white ring-2 ring-white flex items-center justify-center text-xs font-extrabold text-navy-900">
+                        {{ completeness.percent }}%
+                    </span>
+                </span>
+                <span class="text-[11px] font-medium text-slate-700">Profile</span>
+            </button>
+
+            <button type="button" data-jump-tab="ranks" class="ig-highlight-item flex flex-col items-center gap-1.5 shrink-0">
+                <span class="ig-highlight-ring">
+                    <span class="w-14 h-14 rounded-full bg-white ring-2 ring-white flex items-center justify-center text-xs font-extrabold text-emerald-700">
+                        {% if rank_summary.overall_entry %}#{{ rank_summary.overall_entry.rank }}{% else %}Rank{% endif %}
+                    </span>
+                </span>
+                <span class="text-[11px] font-medium text-slate-700">Standings</span>
+            </button>
+
+            <a href="{% url 'students:revision_hub' %}" class="ig-highlight-item flex flex-col items-center gap-1.5 shrink-0">
+                <span class="ig-highlight-ring">
+                    <span class="w-14 h-14 rounded-full bg-white ring-2 ring-white flex items-center justify-center text-xs font-extrabold text-amber-600">
+                        {{ bookmarked_count }}
+                    </span>
+                </span>
+                <span class="text-[11px] font-medium text-slate-700">Bookmarks</span>
+            </a>
+
+            <button type="button" data-jump-tab="activity" class="ig-highlight-item flex flex-col items-center gap-1.5 shrink-0">
+                <span class="ig-highlight-ring">
+                    <span class="w-14 h-14 rounded-full bg-white ring-2 ring-white flex items-center justify-center text-xs font-extrabold text-indigo-700">
+                        {{ completed_attempts_count }}
+                    </span>
+                </span>
+                <span class="text-[11px] font-medium text-slate-700">Attempts</span>
+            </button>
+
+            <button type="button" data-jump-tab="security" class="ig-highlight-item flex flex-col items-center gap-1.5 shrink-0">
+                <span class="ig-highlight-ring">
+                    <span class="w-14 h-14 rounded-full bg-white ring-2 ring-white flex items-center justify-center text-navy-900">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+                    </span>
+                </span>
+                <span class="text-[11px] font-medium text-slate-700">Security</span>
+            </button>
+        </div>
+    </section>
+
+    <!-- Instagram-Style Top-Border Icon Tab Navigation -->
+    <div id="profile-tabs-anchor" class="ig-tab-bar flex items-center justify-start sm:justify-center px-2 gap-4 sm:gap-8 overflow-x-auto no-scrollbar">
+        <button type="button" data-profile-tab="all"
+                class="profile-tab-btn ig-tab-btn py-3 px-2 text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 whitespace-nowrap {% if active_tab == 'all' %}is-active{% else %}text-slate-400 hover:text-slate-700{% endif %}">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+            All
+        </button>
+        <button type="button" data-profile-tab="overview"
+                class="profile-tab-btn ig-tab-btn py-3 px-2 text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 whitespace-nowrap {% if active_tab == 'overview' %}is-active{% else %}text-slate-400 hover:text-slate-700{% endif %}">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+            Edit Profile
+        </button>
+        <button type="button" data-profile-tab="ranks"
+                class="profile-tab-btn ig-tab-btn py-3 px-2 text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 whitespace-nowrap {% if active_tab == 'ranks' %}is-active{% else %}text-slate-400 hover:text-slate-700{% endif %}">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"/></svg>
+            Ranks
+        </button>
+        <button type="button" data-profile-tab="security"
+                class="profile-tab-btn ig-tab-btn py-3 px-2 text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 whitespace-nowrap {% if active_tab == 'security' %}is-active{% else %}text-slate-400 hover:text-slate-700{% endif %}">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+            Settings &amp; Security
+        </button>
+        <button type="button" data-profile-tab="activity"
+                class="profile-tab-btn ig-tab-btn py-3 px-2 text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 whitespace-nowrap {% if active_tab == 'activity' %}is-active{% else %}text-slate-400 hover:text-slate-700{% endif %}">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            Activity
+        </button>
+    </div>
+
+    <!-- Tab 1: Edit Profile & Settings Center -->
+    <div id="tab-panel-overview" class="profile-tab-panel {% if active_tab != 'all' and active_tab != 'overview' %}hidden{% endif %}">
+        <div class="grid lg:grid-cols-12 gap-6 items-start">
+            <!-- Left Rail: IG Settings Menu + Profile Completeness -->
+            <div class="lg:col-span-4 space-y-5">
+                <div class="saas-card overflow-hidden">
+                    <div class="px-5 py-4 border-b border-slate-100">
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Settings Center</div>
+                        <div class="text-sm font-bold text-navy-900 mt-0.5">Candidate Preferences</div>
+                    </div>
+                    <div class="divide-y divide-slate-100 text-xs">
+                        <button type="button" data-jump-tab="overview" class="w-full px-5 py-3 flex items-center justify-between hover:bg-slate-50 text-left font-semibold text-navy-900">
+                            <span>Edit Profile &amp; Photo</span>
+                            <span class="text-slate-400">&rsaquo;</span>
+                        </button>
+                        <button type="button" data-jump-tab="security" class="w-full px-5 py-3 flex items-center justify-between hover:bg-slate-50 text-left font-medium text-slate-700">
+                            <span>Password &amp; Security</span>
+                            <span class="text-slate-400">&rsaquo;</span>
+                        </button>
+                        <button type="button" data-jump-tab="ranks" class="w-full px-5 py-3 flex items-center justify-between hover:bg-slate-50 text-left font-medium text-slate-700">
+                            <span>Released Standings</span>
+                            <span class="text-slate-400">&rsaquo;</span>
+                        </button>
+                        <a href="{% url 'students:revision_hub' %}" class="px-5 py-3 flex items-center justify-between hover:bg-slate-50 font-medium text-slate-700">
+                            <span>Saved Bookmarks</span>
+                            <span class="text-slate-400">&rsaquo;</span>
+                        </a>
+                    </div>
+                </div>
+
+                <div class="saas-card p-5 space-y-3.5">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-sm font-bold text-navy-900">Profile Completeness</h3>
+                        <span class="text-xs font-extrabold text-sky-700">{{ completeness.percent }}%</span>
+                    </div>
+                    <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                        <div class="h-full bg-gradient-to-r from-navy-900 to-sky-500 rounded-full transition-all" style="width: {{ completeness.percent }}%"></div>
+                    </div>
+                    {% if completeness.missing %}
+                        <ul class="list-disc list-inside text-[11px] text-slate-500 space-y-0.5">
+                            {% for item in completeness.missing %}
+                                <li>Add {{ item }}</li>
+                            {% endfor %}
+                        </ul>
+                    {% else %}
+                        <p class="text-xs font-medium text-emerald-700">Your candidate profile is 100% complete.</p>
+                    {% endif %}
+                </div>
+
+                <div class="saas-card overflow-hidden text-xs">
+                    <div class="px-5 py-3.5 border-b border-slate-100 font-bold text-navy-900 text-sm">Academic Card</div>
+                    <div class="divide-y divide-slate-100">
+                        <div class="px-5 py-2.5 flex justify-between gap-2">
+                            <span class="text-slate-500">Institution</span>
+                            <span class="font-semibold text-slate-800 text-right">{{ profile.institution|default:"Not set" }}</span>
+                        </div>
+                        <div class="px-5 py-2.5 flex justify-between gap-2">
+                            <span class="text-slate-500">Batch</span>
+                            <span class="font-semibold text-slate-800">{{ profile.batch_name|default:"Self-Paced" }}</span>
+                        </div>
+                        <div class="px-5 py-2.5 flex justify-between gap-2">
+                            <span class="text-slate-500">Phone</span>
+                            <span class="font-mono text-slate-800">{{ user.phone|default:"—" }}</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Form: Clean Grouped Edit Profile Card -->
+            <form method="post" enctype="multipart/form-data" class="lg:col-span-8 saas-card p-6 sm:p-7 space-y-6">
+                {% csrf_token %}
+                <input type="hidden" name="form_action" value="update_profile">
+                <div class="border-b border-slate-100 pb-4">
+                    <h2 class="text-base font-bold text-navy-900">Edit Profile</h2>
+                    <p class="text-xs text-slate-500 mt-0.5">Update your photo, bio, target examination track, and academic profile.</p>
+                </div>
+
+                {% url 'students:api_photo_upload' as student_photo_upload_url %}
+                {% include 'includes/profile_avatar_controls.html' with photo_upload_url=student_photo_upload_url %}
+
+                <div class="space-y-4">
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Personal Identity</div>
+                    <div class="grid sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">First Name</label>
+                            <input type="text" name="first_name" value="{{ user.first_name }}" required class="platform-input">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Last Name</label>
+                            <input type="text" name="last_name" value="{{ user.last_name }}" required class="platform-input">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Bio / Target Goal</label>
+                        <input type="text" name="bio" value="{{ user.bio }}" maxlength="240" placeholder="e.g. Targeting top 500 AIR with daily full-length CBT practice" class="platform-input">
+                    </div>
+                </div>
+
+                <div class="space-y-4 pt-2 border-t border-slate-100">
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Exam Preferences</div>
+                    <div class="grid sm:grid-cols-3 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Target Examination</label>
+                            <select name="target_exam" class="platform-input">
+                                {% for code, label in target_choices %}
+                                    <option value="{{ code }}" {% if profile.target_exam == code %}selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Target Year</label>
+                            <input type="number" name="target_year" value="{{ profile.target_year }}" min="2026" max="2032" class="platform-input">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Daily Goal (Minutes)</label>
+                            <input type="number" name="daily_study_goal_minutes" value="{{ profile.daily_study_goal_minutes }}" min="15" max="720" class="platform-input">
+                        </div>
+                    </div>
+
+                    <div class="grid sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">School / Coaching Institute</label>
+                            <input type="text" name="institution" value="{{ profile.institution }}" class="platform-input">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Batch / Cohort Name</label>
+                            <input type="text" name="batch_name" value="{{ profile.batch_name }}" placeholder="e.g. Sankalp Evening Batch" class="platform-input">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="space-y-4 pt-2 border-t border-slate-100">
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Contact &amp; Location</div>
+                    <div class="grid sm:grid-cols-3 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Phone</label>
+                            <input type="text" name="phone" value="{{ user.phone }}" class="platform-input">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">City</label>
+                            <input type="text" name="city" value="{{ profile.city }}" class="platform-input">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">State</label>
+                            <input type="text" name="state" value="{{ profile.state }}" class="platform-input">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pt-4 border-t border-slate-100 flex justify-end">
+                    <button type="submit" class="btn-press px-6 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-semibold shadow-sm">
+                        Save Profile Changes
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Tab 2: Rank & Competition Standings (Strictly Released Results Only) -->
+    <div id="tab-panel-ranks" class="profile-tab-panel {% if active_tab != 'all' and active_tab != 'ranks' %}hidden{% endif %}">
+        <div class="saas-card overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h3 class="text-sm font-bold text-navy-900">Rank &amp; Competition Standings</h3>
+                    <p class="text-xs text-slate-500 mt-0.5">Verified ranks and percentiles from administrator-released results.</p>
+                </div>
+                <a href="{% url 'students:scoreboard' %}" class="text-xs font-semibold text-sky-700 hover:underline">Open Full Scoreboard &rarr;</a>
+            </div>
+
+            {% if rank_summary.overall_entry or rank_summary.exam_ranks %}
+                <div class="p-6 space-y-6">
+                    <div class="grid sm:grid-cols-3 gap-4">
+                        <div class="p-4 rounded-2xl bg-navy-900 text-white">
+                            <div class="text-[11px] uppercase tracking-wider text-sky-300 font-semibold">Overall Released Rank</div>
+                            <div class="text-2xl font-extrabold mt-1">
+                                {% if rank_summary.overall_entry %}#{{ rank_summary.overall_entry.rank }} <span class="text-xs font-normal text-slate-300">of {{ rank_summary.overall_total }}</span>{% else %}—{% endif %}
+                            </div>
+                        </div>
+                        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+                            <div class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Overall Percentile</div>
+                            <div class="text-2xl font-extrabold text-emerald-700 mt-1">
+                                {% if rank_summary.overall_entry %}{{ rank_summary.overall_entry.percentile }}%{% else %}—{% endif %}
+                            </div>
+                        </div>
+                        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+                            <div class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Best Exam Rank</div>
+                            <div class="text-2xl font-extrabold text-navy-900 mt-1">
+                                {% if rank_summary.best_exam_rank %}#{{ rank_summary.best_exam_rank }}{% else %}—{% endif %}
+                            </div>
+                        </div>
+                    </div>
+
+                    {% if rank_summary.top_overall %}
+                        <div class="space-y-2.5">
+                            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">Top Released Overall Leaders</h4>
+                            <div class="grid sm:grid-cols-3 gap-3">
+                                {% for leader in rank_summary.top_overall %}
+                                    <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center gap-3">
+                                        {% include 'includes/user_avatar_badge.html' with avatar_user=leader.student size_classes='w-10 h-10 text-xs' %}
+                                        <div class="min-w-0">
+                                            <div class="text-xs font-bold text-navy-900 truncate">#{{ leader.rank }} {{ leader.student.get_full_name|default:leader.student.username }}</div>
+                                            <div class="text-[11px] text-slate-500 font-mono">{{ leader.total_marks }} marks &bull; {{ leader.percentile }}%ile</div>
+                                        </div>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    {% endif %}
+
+                    <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                        <table class="w-full text-xs text-left">
+                            <thead class="bg-slate-50 font-semibold uppercase text-slate-600 border-b border-slate-200">
+                                <tr>
+                                    <th class="px-4 py-2.5">Examination</th>
+                                    <th class="px-4 py-2.5">Your Rank</th>
+                                    <th class="px-4 py-2.5">Percentile</th>
+                                    <th class="px-4 py-2.5">Score</th>
+                                    <th class="px-4 py-2.5 text-right">Scorecard</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-200">
+                                {% for er in rank_summary.exam_ranks %}
+                                    <tr class="hover:bg-slate-50">
+                                        <td class="px-4 py-2.5 font-semibold text-navy-900">{{ er.exam.title }}</td>
+                                        <td class="px-4 py-2.5 font-bold text-navy-900">#{{ er.rank }} / {{ er.total_competitors }}</td>
+                                        <td class="px-4 py-2.5 font-semibold text-emerald-700">{{ er.percentile }}%</td>
+                                        <td class="px-4 py-2.5 font-mono">{{ er.total_marks }} / {{ er.max_marks }}</td>
+                                        <td class="px-4 py-2.5 text-right">
+                                            <a href="{% url 'students:result_detail' er.attempt_id %}" class="font-semibold text-sky-700 hover:underline">View</a>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            {% else %}
+                <div class="p-8 text-center text-xs text-slate-500">
+                    No released examination rankings yet. Once your administrator publishes an examination's scoreboard, your rank and percentile will appear here.
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Tab 3: Security & Password -->
+    <div id="tab-panel-security" class="profile-tab-panel {% if active_tab != 'all' and active_tab != 'security' %}hidden{% endif %}">
+        {% include 'includes/profile_security_tab.html' %}
+    </div>
+
+    <!-- Tab 4: Recent Attempt Activity (Zero unreleased score leakage) -->
+    <div id="tab-panel-activity" class="profile-tab-panel {% if active_tab != 'all' and active_tab != 'activity' %}hidden{% endif %}">
+        <div class="saas-card overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                    <h3 class="text-sm font-bold text-navy-900">Recent Examination Sessions</h3>
+                    <p class="text-xs text-slate-500 mt-0.5">Completion status for your latest attempts. Results unlock only when released by your administrator.</p>
+                </div>
+                <a href="{% url 'students:history' %}" class="text-xs font-semibold text-sky-700 hover:underline">Full History &rarr;</a>
+            </div>
+            <div class="divide-y divide-slate-100">
+                {% for att in recent_attempts %}
+                    <div class="px-6 py-4 flex flex-wrap items-center justify-between gap-3 text-xs hover:bg-slate-50/70 transition-colors">
+                        <div>
+                            <div class="font-bold text-navy-900 text-sm">{{ att.examination.title }}</div>
+                            <div class="text-slate-500 mt-0.5">{{ att.examination.get_exam_type_display }} &bull; Started {{ att.started_at|date:"d M Y, h:i A" }}</div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="px-2.5 py-1 rounded-full font-semibold
+                                {% if att.status == 'SUBMITTED' or att.status == 'AUTO_SUBMITTED' %}bg-emerald-50 text-emerald-700 border border-emerald-200
+                                {% else %}bg-blue-50 text-blue-800 border border-blue-200{% endif %}">
+                                {{ att.get_status_display }}
+                            </span>
+                            {% if att.id in released_by_attempt %}
+                                <a href="{% url 'students:result_detail' att.id %}" class="px-3 py-1 rounded-lg bg-navy-900 text-white font-semibold hover:bg-navy-800">
+                                    View Released Result
+                                </a>
+                            {% endif %}
+                        </div>
+                    </div>
+                {% empty %}
+                    <div class="p-8 text-center text-xs text-slate-500">No mock examination attempts recorded yet.</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    const btns = document.querySelectorAll('.profile-tab-btn');
+    const panels = document.querySelectorAll('.profile-tab-panel');
+    const anchor = document.getElementById('profile-tabs-anchor');
+
+    function activateTab(target, shouldScroll) {
+        btns.forEach((b) => {
+            const active = b.getAttribute('data-profile-tab') === target;
+            b.classList.toggle('is-active', active);
+            b.classList.toggle('text-slate-400', !active);
+        });
+        panels.forEach((p) => {
+            p.classList.toggle('hidden', target !== 'all' && p.id !== `tab-panel-${target}`);
+        });
+        if (shouldScroll && anchor) {
+            anchor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    }
+
+    btns.forEach((btn) => {
+        btn.addEventListener('click', () => activateTab(btn.getAttribute('data-profile-tab'), false));
+    });
+
+    document.querySelectorAll('[data-jump-tab]').forEach((el) => {
+        el.addEventListener('click', () => activateTab(el.getAttribute('data-jump-tab'), true));
+    });
+
+    document.getElementById('hero-avatar-camera-btn')?.addEventListener('click', () => {
+        activateTab('overview', false);
+        document.getElementById('id_avatar_input')?.click();
+    });
+})();
+</script>
+{% endblock %}

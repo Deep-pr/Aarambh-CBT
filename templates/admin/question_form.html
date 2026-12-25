@@ -1,0 +1,214 @@
+{% extends 'layouts/portal_shell.html' %}
+{% block title %}{% if is_edit %}Edit Question #{{ question.id }}{% else %}Create Question{% endif %} | Admin Console{% endblock %}
+{% block page_heading %}{% if is_edit %}Edit Question #{{ question.id }}{% else %}Create Question{% endif %}{% endblock %}
+
+{% block header_actions %}
+    <a href="{% url 'administrators:question_bank' %}" class="btn-secondary px-3.5 py-2 text-xs">&larr; Back to Bank</a>
+{% endblock %}
+
+{% block portal_content %}
+<div class="max-w-4xl space-y-6 animate-fade-up">
+    <form method="post" enctype="multipart/form-data" class="saas-card p-6 sm:p-7 space-y-5">
+        {% csrf_token %}
+        <div class="border-b border-slate-100 pb-3.5">
+            <h2 class="font-display text-lg font-bold text-navy-900">{% if is_edit %}Edit Question #{{ question.id }}{% else %}Create New Practice Question{% endif %}</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Supports all 8 JEE Main, JEE Advanced &amp; NEET formats with MathJax LaTeX.</p>
+        </div>
+
+        {% if form.errors %}
+            <div class="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">{{ form.errors }}</div>
+        {% endif %}
+
+        <div class="grid sm:grid-cols-3 gap-4">
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Exam Track</label>
+                {{ form.exam_type }}
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Subject</label>
+                {{ form.subject }}
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Chapter</label>
+                {{ form.chapter }}
+            </div>
+        </div>
+
+        <div class="grid sm:grid-cols-3 gap-4">
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Topic (Optional)</label>
+                {{ form.topic }}
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Question Type</label>
+                {{ form.question_type }}
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Difficulty</label>
+                {{ form.difficulty }}
+            </div>
+        </div>
+
+        <div id="passage-wrapper">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Comprehension / Paragraph Passage</label>
+            {{ form.comprehension_passage }}
+        </div>
+
+        <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Question Statement (Use $...$ for LaTeX math)</label>
+            {{ form.statement }}
+        </div>
+
+        <div class="grid sm:grid-cols-2 gap-4">
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Diagram / Figure Image (Optional)</label>
+                {{ form.image }}
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Positive Marks</label>
+                    {{ form.positive_marks }}
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Negative Marks</label>
+                    {{ form.negative_marks }}
+                </div>
+            </div>
+        </div>
+
+        <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Inline Vector Diagram SVG (Optional, auto-sanitized)</label>
+            {{ form.diagram_svg }}
+            {% if form.instance.diagram_svg %}
+                <div class="mt-2 p-3 rounded-lg border border-slate-200 bg-[#F8FAFC] inline-block max-w-sm">
+                    <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Current SVG Preview</p>
+                    <div class="max-h-56 overflow-hidden">{{ form.instance.diagram_svg|safe }}</div>
+                </div>
+            {% endif %}
+        </div>
+
+        <div id="match-wrapper" class="grid sm:grid-cols-2 gap-4">
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Match Column I (One item per line)</label>
+                {{ form.match_column_a }}
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Match Column II (One item per line)</label>
+                {{ form.match_column_b }}
+            </div>
+        </div>
+
+        <div id="options-wrapper" class="space-y-4 border-t border-slate-200 pt-4">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-navy-900">Answer Options</h2>
+            <div class="grid sm:grid-cols-2 gap-4">
+                <div><label class="block text-xs font-semibold text-slate-700 mb-1">Option A</label>{{ form.option_a }}</div>
+                <div><label class="block text-xs font-semibold text-slate-700 mb-1">Option B</label>{{ form.option_b }}</div>
+                <div><label class="block text-xs font-semibold text-slate-700 mb-1">Option C</label>{{ form.option_c }}</div>
+                <div><label class="block text-xs font-semibold text-slate-700 mb-1">Option D</label>{{ form.option_d }}</div>
+            </div>
+            <div id="single-answer-wrapper">
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Correct Option</label>
+                {{ form.correct_single_option }}
+            </div>
+            <div id="multi-answer-wrapper">
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Correct Options (Select all that apply)</label>
+                <div class="flex gap-4 text-sm">{{ form.correct_multi_options }}</div>
+            </div>
+        </div>
+
+        <div id="numerical-wrapper" class="grid sm:grid-cols-2 gap-4 border-t border-slate-200 pt-4">
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Correct Numerical / Integer Value</label>
+                {{ form.correct_numerical_value }}
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Tolerance (for Numerical)</label>
+                {{ form.numerical_tolerance }}
+            </div>
+        </div>
+
+        <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Detailed Solution / Explanation (Admin-Only)</label>
+            {{ form.explanation }}
+        </div>
+
+        <div class="grid sm:grid-cols-2 gap-4 items-center border-t border-slate-200 pt-4">
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Approval Status</label>
+                {{ form.approval_status }}
+            </div>
+            <label class="flex items-center gap-2 text-sm text-slate-700 pt-5">
+                {{ form.is_active }}
+                <span>Question Active</span>
+            </label>
+        </div>
+
+        <div class="flex justify-end gap-3 pt-2">
+            <a href="{% url 'administrators:question_bank' %}" class="btn-secondary px-4 py-2 text-sm">Cancel</a>
+            <button type="submit" class="btn-primary btn-press px-6 py-2.5 text-sm shadow-sm">
+                Save Question
+            </button>
+        </div>
+    </form>
+</div>
+
+<script>
+    document.querySelectorAll('form input:not([type="checkbox"]):not([type="file"]), form select, form textarea').forEach(el => {
+        el.classList.add('platform-input');
+    });
+
+    const typeSelect = document.getElementById('id_question_type');
+    const passageWrap = document.getElementById('passage-wrapper');
+    const matchWrap = document.getElementById('match-wrapper');
+    const optionsWrap = document.getElementById('options-wrapper');
+    const singleWrap = document.getElementById('single-answer-wrapper');
+    const multiWrap = document.getElementById('multi-answer-wrapper');
+    const numericalWrap = document.getElementById('numerical-wrapper');
+
+    function syncTypeFields() {
+        const t = typeSelect.value;
+        const isNum = (t === 'NUMERICAL' || t === 'INTEGER');
+        passageWrap.classList.toggle('hidden', !(t === 'COMPREHENSION' || t === 'PARAGRAPH'));
+        matchWrap.classList.toggle('hidden', t !== 'MATCH');
+        optionsWrap.classList.toggle('hidden', isNum);
+        numericalWrap.classList.toggle('hidden', !isNum);
+        singleWrap.classList.toggle('hidden', t === 'MULTI_MCQ' || isNum);
+        multiWrap.classList.toggle('hidden', t !== 'MULTI_MCQ');
+    }
+
+    typeSelect.addEventListener('change', syncTypeFields);
+    syncTypeFields();
+
+    const subSelect = document.getElementById('id_subject');
+    const chSelect = document.getElementById('id_chapter');
+    const tpSelect = document.getElementById('id_topic');
+
+    subSelect?.addEventListener('change', async () => {
+        if (!subSelect.value) {
+            chSelect.innerHTML = '';
+            tpSelect.innerHTML = '<option value="">---------</option>';
+            return;
+        }
+        const resp = await fetch(`/administrator/api/chapters/?subject_id=${encodeURIComponent(subSelect.value)}`);
+        const data = await resp.json();
+        chSelect.innerHTML = '';
+        data.chapters.forEach(c => {
+            chSelect.add(new Option(c.name, c.id));
+        });
+        chSelect.dispatchEvent(new Event('change'));
+    });
+
+    chSelect?.addEventListener('change', async () => {
+        if (!chSelect.value) {
+            tpSelect.innerHTML = '<option value="">---------</option>';
+            return;
+        }
+        const resp = await fetch(`/administrator/api/topics/?chapter_id=${encodeURIComponent(chSelect.value)}`);
+        const data = await resp.json();
+        tpSelect.innerHTML = '<option value="">---------</option>';
+        data.topics.forEach(t => {
+            tpSelect.add(new Option(t.name, t.id));
+        });
+    });
+</script>
+{% endblock %}

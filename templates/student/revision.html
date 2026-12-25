@@ -1,0 +1,202 @@
+{% extends 'layouts/portal_shell.html' %}
+{% block title %}Revision Hub &amp; Mistake Notebook | Aarambh CBT{% endblock %}
+{% block page_heading %}Revision Hub &amp; Mistake Notebook{% endblock %}
+
+{% block header_actions %}
+    <form method="get" class="flex items-center gap-2">
+        <select name="subject" onchange="this.form.submit()" class="platform-input py-1.5 text-xs">
+            <option value="">All Subjects</option>
+            {% for s in subjects %}
+                <option value="{{ s.id }}" {% if subject_filter == s.id|stringformat:'s' %}selected{% endif %}>{{ s.name }}</option>
+            {% endfor %}
+        </select>
+    </form>
+{% endblock %}
+
+{% block portal_content %}
+<div class="space-y-6 animate-fade-up">
+    {% if not released_count %}
+        <div class="saas-card p-10 text-center space-y-3">
+            <h2 class="font-display text-base font-bold text-navy-900">No Released Results Yet</h2>
+            <p class="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
+                Weak-chapter diagnostics, wrong-question review, and bookmarks unlock automatically once your administrator releases your examination results.
+            </p>
+            <a href="{% url 'students:dashboard' %}" class="btn-primary px-4 py-2 text-xs">
+                Explore Available Tests
+            </a>
+        </div>
+    {% else %}
+        <!-- Weak-Chapter Analytics -->
+        <div class="saas-card overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+                <div>
+                    <h2 class="font-display text-base font-bold text-navy-900">Chapter Accuracy &amp; Pacing Diagnostics</h2>
+                    <p class="text-xs text-slate-500 mt-0.5">Aggregated strictly from administrator-released results. Chapters below 60% accuracy are flagged for revision.</p>
+                </div>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left table-pro">
+                    <thead>
+                        <tr>
+                            <th class="px-5 py-3">Subject</th>
+                            <th class="px-5 py-3">Chapter</th>
+                            <th class="px-5 py-3">Correct / Attempted</th>
+                            <th class="px-5 py-3">Wrong</th>
+                            <th class="px-5 py-3">Accuracy</th>
+                            <th class="px-5 py-3">Avg Time</th>
+                            <th class="px-5 py-3">Focus</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-200 text-xs">
+                        {% for ch in chapter_analytics %}
+                            <tr>
+                                <td class="px-5 py-3 font-semibold text-navy-900">{{ ch.subject_name }}</td>
+                                <td class="px-5 py-3 text-slate-700">{{ ch.chapter_name }}</td>
+                                <td class="px-5 py-3 font-mono">{{ ch.correct }} / {{ ch.attempted }}</td>
+                                <td class="px-5 py-3 font-mono text-red-600">{{ ch.incorrect }}</td>
+                                <td class="px-5 py-3 font-semibold font-mono {% if ch.is_weak %}text-red-600{% else %}text-emerald-700{% endif %}">
+                                    {{ ch.accuracy }}%
+                                </td>
+                                <td class="px-5 py-3 font-mono text-slate-500">{{ ch.avg_time }}s</td>
+                                <td class="px-5 py-3">
+                                    {% if ch.is_weak %}
+                                        <span class="px-2 py-0.5 rounded-md bg-red-50 text-red-700 font-semibold border border-red-200">Needs Revision</span>
+                                    {% else %}
+                                        <span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200">On Track</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% empty %}
+                            <tr>
+                                <td colspan="7" class="px-5 py-8 text-center text-slate-500">No chapter evaluations available for the current filter.</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Bookmarked Questions -->
+        <div class="saas-card overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+                <h2 class="font-display text-base font-bold text-navy-900">Bookmarked Questions ({{ bookmarks|length }})</h2>
+                <span class="text-xs text-slate-500">Flagged from released scorecards</span>
+            </div>
+            <div class="divide-y divide-slate-200">
+                {% for item in bookmarks %}
+                    <div class="p-5 space-y-2.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span class="font-bold text-navy-900">{{ item.question.subject.name }} &bull; {{ item.question.chapter.name }}</span>
+                            <button type="button"
+                                    data-bookmark-q="{{ item.question.id }}"
+                                    class="bookmark-toggle-btn px-2.5 py-0.5 rounded-md border border-amber-300 bg-amber-50 text-amber-800 text-[11px] font-semibold">
+                                ★ Bookmarked (Remove)
+                            </button>
+                        </div>
+                        <div class="text-sm text-slate-900 leading-relaxed">{{ item.question.statement|linebreaksbr }}</div>
+                        {% if item.question.diagram_svg %}
+                            <div class="p-3 rounded-lg bg-[#F8FAFC] border border-slate-200 inline-block max-w-md">
+                                {{ item.question.diagram_svg|safe }}
+                            </div>
+                        {% endif %}
+                        {% if item.can_view_solution and item.latest_eval %}
+                            <div class="flex flex-wrap gap-4 text-xs pt-1">
+                                <span>Your Last Answer: <strong class="font-mono">{{ item.latest_eval.student_response_summary }}</strong></span>
+                                <span class="text-emerald-700">Correct Answer: <strong class="font-mono">{{ item.latest_eval.correct_answer_summary }}</strong></span>
+                            </div>
+                            {% if item.question.explanation %}
+                                <div class="p-3 rounded-lg bg-[#F8FAFC] border border-slate-200 text-xs text-slate-700">
+                                    <strong>Explanation:</strong> {{ item.question.explanation }}
+                                </div>
+                            {% endif %}
+                        {% endif %}
+                    </div>
+                {% empty %}
+                    <div class="p-8 text-center text-xs text-slate-500">
+                        No bookmarked questions yet. Open any released result with solutions to bookmark tricky problems.
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Mistake Notebook -->
+        <div class="saas-card overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+                <div>
+                    <h2 class="font-display text-base font-bold text-navy-900">Mistake Notebook ({{ mistakes|length }})</h2>
+                    <p class="text-xs text-slate-500 mt-0.5">Questions answered incorrectly or partially in released exams with solutions enabled.</p>
+                </div>
+            </div>
+            <div class="divide-y divide-slate-200">
+                {% for m in mistakes %}
+                    <div class="p-5 space-y-2.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span class="font-bold text-navy-900">{{ m.exam.title }} &bull; Q{{ m.evaluation.exam_question.question_number }} &bull; {{ m.question.subject.name }} ({{ m.question.chapter.name }})</span>
+                            <div class="flex items-center gap-2">
+                                <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-mono">{{ m.evaluation.time_spent_seconds }}s</span>
+                                <button type="button"
+                                        data-bookmark-q="{{ m.question.id }}"
+                                        data-attempt-id="{{ m.attempt_id }}"
+                                        class="bookmark-toggle-btn px-2.5 py-0.5 rounded-md border text-[11px] font-semibold
+                                        {% if m.question.id in bookmarked_q_ids %}border-amber-300 bg-amber-50 text-amber-800{% else %}border-slate-300 bg-white text-slate-600{% endif %}">
+                                    {% if m.question.id in bookmarked_q_ids %}★ Bookmarked{% else %}☆ Bookmark{% endif %}
+                                </button>
+                                <span class="px-2 py-0.5 rounded-md bg-red-50 text-red-700 border border-red-200 font-semibold">
+                                    {{ m.evaluation.get_status_display }} ({{ m.evaluation.marks_awarded }})
+                                </span>
+                            </div>
+                        </div>
+                        <div class="text-sm text-slate-900 leading-relaxed">{{ m.question.statement|linebreaksbr }}</div>
+                        {% if m.question.diagram_svg %}
+                            <div class="p-3 rounded-lg bg-[#F8FAFC] border border-slate-200 inline-block max-w-md">
+                                {{ m.question.diagram_svg|safe }}
+                            </div>
+                        {% endif %}
+                        {% include 'includes/result_question_options.html' with ev=m.evaluation %}
+                        <div class="flex flex-wrap gap-4 text-xs pt-1">
+                            <span>Your Answer: <strong class="font-mono text-red-700">{{ m.evaluation.student_response_summary }}</strong></span>
+                            <span class="text-emerald-700">Correct Answer: <strong class="font-mono">{{ m.evaluation.correct_answer_summary }}</strong></span>
+                        </div>
+                        {% if m.question.explanation %}
+                            <div class="p-3 rounded-lg bg-[#F8FAFC] border border-slate-200 text-xs text-slate-700">
+                                <strong>Explanation:</strong> {{ m.question.explanation }}
+                            </div>
+                        {% endif %}
+                    </div>
+                {% empty %}
+                    <div class="p-8 text-center text-xs text-slate-500">
+                        No incorrect responses recorded across released exams with solutions enabled.
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+    {% endif %}
+</div>
+<script>
+(function () {
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    document.querySelectorAll('.bookmark-toggle-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+            const qId = btn.getAttribute('data-bookmark-q');
+            const attemptId = btn.getAttribute('data-attempt-id') || '';
+            try {
+                const resp = await fetch("{% url 'students:api_toggle_bookmark' %}", {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+                    body: JSON.stringify({ question_id: Number(qId), attempt_id: attemptId || null }),
+                });
+                const data = await resp.json();
+                if (!resp.ok) return;
+                if (data.bookmarked) {
+                    btn.textContent = '★ Bookmarked';
+                    btn.className = 'bookmark-toggle-btn px-2.5 py-0.5 rounded-md border text-[11px] font-semibold border-amber-300 bg-amber-50 text-amber-800';
+                } else {
+                    btn.textContent = '☆ Bookmark';
+                    btn.className = 'bookmark-toggle-btn px-2.5 py-0.5 rounded-md border text-[11px] font-semibold border-slate-300 bg-white text-slate-600';
+                }
+            } catch (err) {}
+        });
+    });
+})();
+</script>
+{% endblock %}

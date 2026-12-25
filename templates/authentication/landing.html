@@ -1,0 +1,118 @@
+{% extends 'base.html' %}
+{% block title %}Aarambh CBT | JEE Main, JEE Advanced &amp; NEET UG Mock Platform{% endblock %}
+
+{% block content %}
+<section class="bg-white border-b border-slate-200 hero-grid-bg">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20 grid lg:grid-cols-12 gap-12 items-center">
+        <div class="lg:col-span-7 space-y-6 animate-fade-up">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-navy-900 border border-slate-200">
+                <span class="live-dot"></span>
+                NTA-Style Computer-Based Examination Suite
+            </div>
+            <h1 class="font-display text-3xl sm:text-4xl lg:text-[2.85rem] font-extrabold text-navy-900 tracking-tight leading-[1.12]">
+                Precision Mock Tests Built for <span class="text-blue-600">JEE &amp; NEET</span> Readiness
+            </h1>
+            <p class="text-base sm:text-lg text-slate-600 max-w-2xl leading-relaxed">
+                Practice under real examination conditions with server-synchronized timers, 5-state NTA question palettes, MathJax rendering, automatic periodic test rotations, and administrator-governed evaluation.
+            </p>
+            <div class="flex flex-wrap gap-3 pt-1">
+                <a href="{% url 'accounts:register' %}" class="btn-primary btn-press px-6 py-3 text-sm shadow-sm">
+                    Create Candidate Account
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6"/></svg>
+                </a>
+                <a href="{% url 'accounts:login' %}" class="btn-secondary btn-press px-6 py-3 text-sm">
+                    Sign In to Portal
+                </a>
+            </div>
+            <div class="pt-4 border-t border-slate-200/80 grid grid-cols-3 gap-4 max-w-lg text-xs">
+                <div>
+                    <div class="font-display font-bold text-navy-900 text-sm">3 Tracks</div>
+                    <div class="text-slate-500 mt-0.5">JEE Main, Adv &amp; NEET</div>
+                </div>
+                <div>
+                    <div class="font-display font-bold text-navy-900 text-sm">8 Formats</div>
+                    <div class="text-slate-500 mt-0.5">MCQ, Numerical, Match</div>
+                </div>
+                <div>
+                    <div class="font-display font-bold text-navy-900 text-sm">Server Synced</div>
+                    <div class="text-slate-500 mt-0.5">Timers &amp; Auto-Submit</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="lg:col-span-5 animate-fade-up stagger-2">
+            <div class="bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
+                <div class="bg-navy-900 px-5 py-3.5 text-white flex items-center justify-between border-b border-navy-950">
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                        <div>
+                            <div class="text-[10px] uppercase tracking-wider text-slate-300 font-semibold">CBT Simulation Window</div>
+                            <div class="text-xs font-bold">JEE Main Full-Length Mock</div>
+                        </div>
+                    </div>
+                    <div class="font-mono text-xs font-bold bg-white/10 px-2.5 py-1 rounded border border-white/15">02:45:18</div>
+                </div>
+                <div class="p-5 space-y-4">
+                    <div class="p-4 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 leading-relaxed space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <span class="font-bold text-navy-900">Question 14 &bull; Physics</span>
+                            <span class="font-mono text-[11px] font-semibold text-emerald-700">+4 / -1</span>
+                        </div>
+                        <p>Two point charges $+4q$ and $-q$ are placed at $x = 0$ and $x = d$. Determine the coordinate where the net electric field vanishes.</p>
+                    </div>
+                    <div>
+                        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">NTA Question Palette</div>
+                        <div class="flex flex-wrap gap-2">
+                            <span class="palette-btn status-ANSWERED !w-8 !h-8 !text-xs">1</span>
+                            <span class="palette-btn status-ANSWERED !w-8 !h-8 !text-xs">2</span>
+                            <span class="palette-btn status-NOT_ANSWERED !w-8 !h-8 !text-xs">3</span>
+                            <span class="palette-btn status-MARKED_FOR_REVIEW !w-8 !h-8 !text-xs">4</span>
+                            <span class="palette-btn status-ANSWERED_AND_MARKED !w-8 !h-8 !text-xs">5</span>
+                            <span class="palette-btn status-NOT_VISITED !w-8 !h-8 !text-xs">6</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 space-y-8">
+    <div class="max-w-2xl">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-blue-600">Platform Architecture</div>
+        <h2 class="font-display text-2xl font-bold text-navy-900 mt-1">Designed for Serious Examination Preparation</h2>
+    </div>
+
+    <div class="grid md:grid-cols-3 gap-6">
+        <div class="saas-card card-hover animate-fade-up stagger-1 p-6 space-y-3">
+            <span class="w-9 h-9 rounded-lg bg-slate-100 text-navy-900 border border-slate-200 flex items-center justify-center">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+            </span>
+            <h3 class="font-display font-bold text-navy-900 text-base">Authentic NTA CBT Workspace</h3>
+            <p class="text-sm text-slate-600 leading-relaxed">
+                5-state question palette, Mark for Review, Clear Response, Save &amp; Next, rough scratchpad, scientific calculator, and zero-loss autosaving.
+            </p>
+        </div>
+
+        <div class="saas-card card-hover animate-fade-up stagger-2 p-6 space-y-3">
+            <span class="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 border border-blue-200 flex items-center justify-center">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+            </span>
+            <h3 class="font-display font-bold text-navy-900 text-base">Curated AI Question Engine</h3>
+            <p class="text-sm text-slate-600 leading-relaxed">
+                Generates original syllabus-aligned questions across all 8 JEE &amp; NEET formats, queued strictly for administrator verification before publication.
+            </p>
+        </div>
+
+        <div class="saas-card card-hover animate-fade-up stagger-3 p-6 space-y-3">
+            <span class="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+            </span>
+            <h3 class="font-display font-bold text-navy-900 text-base">Server-Side Score Governance</h3>
+            <p class="text-sm text-slate-600 leading-relaxed">
+                Calculates subject-wise marks, rankings, and mistake explanations securely on the backend—visible to candidates only upon admin approval.
+            </p>
+        </div>
+    </div>
+</section>
+{% endblock %}

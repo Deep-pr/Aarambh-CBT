@@ -1,0 +1,49 @@
+{% with q=ev.exam_question.question %}
+    {% if q.comprehension_passage %}
+        <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 whitespace-pre-line">
+            <strong class="text-slate-600 uppercase tracking-wider block mb-1">Passage</strong>
+            {{ q.comprehension_passage }}
+        </div>
+    {% endif %}
+
+    {% if q.match_columns_json.column_a %}
+        <div class="grid sm:grid-cols-2 gap-3 p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs">
+            <div>
+                <strong class="text-slate-700 block mb-1">Column I</strong>
+                {% for item in q.match_columns_json.column_a %}<div>{{ item }}</div>{% endfor %}
+            </div>
+            <div>
+                <strong class="text-slate-700 block mb-1">Column II</strong>
+                {% for item in q.match_columns_json.column_b %}<div>{{ item }}</div>{% endfor %}
+            </div>
+        </div>
+    {% endif %}
+
+    {% if q.options.all %}
+        <div class="grid sm:grid-cols-2 gap-2.5 text-xs pt-1">
+            {% for opt in q.options.all %}
+                <div class="p-3 rounded-lg border flex items-start justify-between gap-2
+                    {% if opt.is_correct %}bg-emerald-50/80 border-emerald-300 text-emerald-950 font-medium
+                    {% elif opt.label in ev.selected_option_labels %}bg-red-50/80 border-red-300 text-red-950 font-medium
+                    {% else %}bg-slate-50 border-slate-200 text-slate-700{% endif %}">
+                    <div class="leading-relaxed">
+                        <span class="font-bold mr-1">({{ opt.label }})</span>
+                        <span>{{ opt.text }}</span>
+                        {% if opt.image %}
+                            <img src="{{ opt.image.url }}" alt="Option {{ opt.label }}" class="mt-2 max-h-28 rounded border border-slate-200">
+                        {% endif %}
+                    </div>
+                    <div class="shrink-0 flex flex-col items-end gap-1">
+                        {% if opt.is_correct and opt.label in ev.selected_option_labels %}
+                            <span class="px-2 py-0.5 rounded bg-emerald-700 text-white text-[10px] font-bold">Your Choice • Correct</span>
+                        {% elif opt.is_correct %}
+                            <span class="px-2 py-0.5 rounded bg-emerald-700 text-white text-[10px] font-bold">Correct Answer</span>
+                        {% elif opt.label in ev.selected_option_labels %}
+                            <span class="px-2 py-0.5 rounded bg-red-600 text-white text-[10px] font-bold">Your Choice</span>
+                        {% endif %}
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+{% endwith %}

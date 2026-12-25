@@ -1,0 +1,69 @@
+{% extends 'layouts/portal_shell.html' %}
+{% block title %}Syllabus Management | Admin Console{% endblock %}
+{% block page_heading %}Subjects, Chapters &amp; Topics{% endblock %}
+
+{% block header_actions %}
+    <a href="{% url 'administrators:question_bank' %}" class="btn-secondary px-3.5 py-2 text-xs">Question Bank</a>
+{% endblock %}
+
+{% block portal_content %}
+<div class="space-y-6 animate-fade-up">
+    <div class="grid md:grid-cols-3 gap-6">
+        <form method="post" class="saas-card p-5 space-y-3">
+            {% csrf_token %}
+            <input type="hidden" name="form_action" value="create_subject">
+            <h2 class="font-display text-sm font-bold text-navy-900">Add Subject</h2>
+            {{ subject_form.as_p }}
+            <button type="submit" class="btn-primary w-full py-2 text-xs">Save Subject</button>
+        </form>
+
+        <form method="post" class="saas-card p-5 space-y-3">
+            {% csrf_token %}
+            <input type="hidden" name="form_action" value="create_chapter">
+            <h2 class="font-display text-sm font-bold text-navy-900">Add Chapter</h2>
+            {{ chapter_form.as_p }}
+            <button type="submit" class="btn-primary w-full py-2 text-xs">Save Chapter</button>
+        </form>
+
+        <form method="post" class="saas-card p-5 space-y-3">
+            {% csrf_token %}
+            <input type="hidden" name="form_action" value="create_topic">
+            <h2 class="font-display text-sm font-bold text-navy-900">Add Topic</h2>
+            {{ topic_form.as_p }}
+            <button type="submit" class="btn-primary w-full py-2 text-xs">Save Topic</button>
+        </form>
+    </div>
+
+    <div class="grid md:grid-cols-3 gap-6">
+        {% for sub in subjects %}
+            <div class="saas-card p-5 space-y-3">
+                <div class="flex items-center justify-between border-b border-slate-200 pb-2.5">
+                    <h3 class="font-display font-bold text-navy-900 text-sm">{{ sub.name }} ({{ sub.code }})</h3>
+                    <span class="text-xs font-mono text-slate-500">{{ sub.chapters.count }} Chapters</span>
+                </div>
+                <div class="space-y-2 max-h-80 overflow-y-auto pr-1">
+                    {% for ch in sub.chapters.all %}
+                        <div class="p-2.5 rounded-lg bg-[#F8FAFC] border border-slate-200">
+                            <div class="text-xs font-semibold text-navy-900">{{ ch.name }}</div>
+                            <div class="text-[11px] text-slate-500 mt-0.5">
+                                Class {{ ch.class_level }} &bull; {{ ch.get_exam_relevance_display }}
+                            </div>
+                            {% if ch.topics.all %}
+                                <div class="flex flex-wrap gap-1 mt-1.5">
+                                    {% for tp in ch.topics.all %}
+                                        <span class="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] text-slate-600">{{ tp.name }}</span>
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+</div>
+<script>
+    document.querySelectorAll('form input:not([type="checkbox"]):not([type="hidden"]), form select, form textarea').forEach(el => el.classList.add('platform-input'));
+    document.querySelectorAll('form p').forEach(p => p.classList.add('text-xs', 'space-y-1', 'text-slate-700'));
+</script>
+{% endblock %}

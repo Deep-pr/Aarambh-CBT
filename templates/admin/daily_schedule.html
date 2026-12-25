@@ -1,0 +1,222 @@
+{% extends 'layouts/portal_shell.html' %}
+{% block title %}Daily AI Question Schedule | Admin Console{% endblock %}
+{% block page_heading %}Daily AI Question Schedule{% endblock %}
+
+{% block portal_content %}
+<div class="space-y-8">
+    <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+            <span class="text-xs font-semibold uppercase tracking-wider text-navy-700">Automated Question Replenishment</span>
+            <h1 class="text-2xl font-bold text-navy-900 mt-0.5">Daily AI Question Schedule</h1>
+            <p class="text-sm text-slate-600 mt-0.5">
+                Automatically adds new Physics, Chemistry, and Mathematics questions every calendar day into Pending Review.
+            </p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="run_now">
+                <button type="submit" data-loading-text="Running Sync..." class="btn-press px-4 py-2 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-xs font-semibold">
+                    Run Today's Sync
+                </button>
+            </form>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="run_now">
+                <input type="hidden" name="force" value="1">
+                <button type="submit" data-loading-text="Generating Batch..." class="btn-press px-4 py-2 rounded-lg border border-navy-700 bg-white hover:bg-slate-50 text-navy-900 text-xs font-semibold">
+                    + Force Add Extra Batch Today
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <div class="grid lg:grid-cols-12 gap-6">
+        <form method="post" class="lg:col-span-5 bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
+            {% csrf_token %}
+            <h2 class="text-base font-bold text-navy-900 border-b border-slate-200 pb-3">Daily Configuration</h2>
+
+            <label class="flex items-center gap-2.5 text-sm font-medium text-slate-800">
+                {{ form.is_enabled }}
+                <span>Enable Automatic Daily Question Generation</span>
+            </label>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Exam Track Rotation</label>
+                {{ form.exam_rotation }}
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">New Questions Per Subject / Day</label>
+                {{ form.questions_per_subject }}
+                <p class="text-[11px] text-slate-500 mt-1">Across Physics, Chemistry &amp; Mathematics (e.g. 3 = 9 new questions/day).</p>
+            </div>
+
+            <label class="flex items-center gap-2.5 text-sm text-slate-700">
+                {{ form.auto_create_daily_draft_exam }}
+                <span>Auto-create Daily Exam (<code class="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded">DAILY-YYYYMMDD</code>)</span>
+            </label>
+
+            <label class="flex items-center gap-2.5 text-sm font-medium text-emerald-800">
+                {{ form.auto_publish_daily_test }}
+                <span>Auto-publish Daily Test directly to Students</span>
+            </label>
+
+            <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1">
+                <div><strong>Last Run Date:</strong> {{ schedule.last_run_date|default:"Never" }}</div>
+                <div><strong>CLI / Cron Command:</strong> <code class="font-mono">python manage.py run_daily_ai_generation</code></div>
+            </div>
+
+            <button type="submit" class="w-full py-2.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-sm font-semibold">
+                Save Schedule Settings
+            </button>
+        </form>
+
+        <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+                <h2 class="text-base font-bold text-navy-900">Daily Generation History</h2>
+                <a href="{% url 'administrators:ai_pending_review' %}" class="text-xs font-semibold text-navy-700 hover:underline">Review Queue &rarr;</a>
+            </div>
+            {% if recent_runs %}
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm text-left">
+                        <thead class="bg-slate-50 text-xs font-semibold uppercase text-slate-600 border-b border-slate-200">
+                            <tr>
+                                <th class="px-5 py-3">Date</th>
+                                <th class="px-5 py-3">Track</th>
+                                <th class="px-5 py-3">Questions Added</th>
+                                <th class="px-5 py-3">Trigger</th>
+                                <th class="px-5 py-3">Status</th>
+                                <th class="px-5 py-3 text-right">Daily Exam</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-200">
+                            {% for run in recent_runs %}
+                                <tr class="hover:bg-slate-50">
+                                    <td class="px-5 py-3 font-semibold text-navy-900">{{ run.run_date|date:"d M Y" }}</td>
+                                    <td class="px-5 py-3 text-slate-600">{{ run.exam_type_used }}</td>
+                                    <td class="px-5 py-3 font-bold text-emerald-700">+{{ run.questions_generated }}</td>
+                                    <td class="px-5 py-3 text-xs text-slate-600">{{ run.get_triggered_by_display }}</td>
+                                    <td class="px-5 py-3">
+                                        <span class="px-2 py-0.5 rounded text-xs font-semibold
+                                            {% if run.status == 'SUCCESS' %}bg-emerald-50 text-emerald-700
+                                            {% elif run.status == 'PARTIAL' %}bg-amber-50 text-amber-800
+                                            {% else %}bg-red-50 text-red-700{% endif %}">
+                                            {{ run.get_status_display }}
+                                        </span>
+                                    </td>
+                                    <td class="px-5 py-3 text-right space-x-2">
+                                        {% if run.daily_exam %}
+                                            <a href="{% url 'administrators:exam_builder' run.daily_exam.id %}" class="text-xs font-semibold text-navy-700 hover:underline">{{ run.daily_exam.code }}</a>
+                                            {% if run.daily_exam.status != 'PUBLISHED' %}
+                                                <form action="{% url 'administrators:daily_run_publish' run.id %}" method="post" class="inline">
+                                                    {% csrf_token %}
+                                                    <button type="submit" class="px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-600 text-white text-[11px] font-semibold">
+                                                        Approve &amp; Publish
+                                                    </button>
+                                                </form>
+                                            {% else %}
+                                                <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[11px] font-semibold">Published</span>
+                                            {% endif %}
+                                        {% else %}
+                                            <span class="text-xs text-slate-400">—</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="p-8 text-center text-sm text-slate-500">No daily generation runs recorded yet.</div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Periodic Test Rotations (Subject 3-Day & Chapter Weekly) -->
+    <div class="saas-card overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h2 class="text-sm font-bold text-navy-900">Periodic Mock Test Rotations</h2>
+                <p class="text-xs text-slate-500">Daily full-length (24h), Subject-wise (every 3 days), and Chapter-wise (weekly / 7 days)</p>
+            </div>
+            <div class="flex items-center gap-2">
+                <form method="post" class="inline">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="run_periodic_now">
+                    <button type="submit" class="px-3 py-1.5 rounded-lg bg-indigo-700 hover:bg-indigo-600 text-white text-xs font-semibold">
+                        Sync Due Rotations
+                    </button>
+                </form>
+                <form method="post" class="inline">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="run_periodic_now">
+                    <input type="hidden" name="force" value="1">
+                    <button type="submit" class="px-3 py-1.5 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-semibold">
+                        Rotate Subject &amp; Chapter Now
+                    </button>
+                </form>
+            </div>
+        </div>
+        <div class="grid md:grid-cols-3 gap-4 p-5">
+            <div class="p-4 rounded-xl border border-sky-200 bg-sky-50/40 space-y-1.5">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-sky-900">Daily Mock Test</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800">Every 1 Day</span>
+                </div>
+                <div class="text-xs text-slate-600">Last sync: {{ schedule.last_run_date|default:"Pending" }}</div>
+                <div class="text-xs text-sky-900 font-semibold">Next refresh: {{ periodic_ctx.daily_refresh_at|date:"d M Y, h:i A" }}</div>
+            </div>
+            <div class="p-4 rounded-xl border border-indigo-200 bg-indigo-50/40 space-y-1.5">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-indigo-900">Subject-Wise Test</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800">Every 3 Days</span>
+                </div>
+                <div class="text-xs text-slate-600">Last sync: {{ schedule.last_subject_run_date|default:"Pending" }}</div>
+                <div class="text-xs text-indigo-900 font-semibold">Next refresh: {{ periodic_ctx.subject_refresh_at|date:"d M Y, h:i A" }}</div>
+            </div>
+            <div class="p-4 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-1.5">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-emerald-900">Chapter-Wise Test</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">Weekly (7d)</span>
+                </div>
+                <div class="text-xs text-slate-600">Last sync: {{ schedule.last_chapter_run_date|default:"Pending" }}</div>
+                <div class="text-xs text-emerald-900 font-semibold">Next refresh: {{ periodic_ctx.chapter_refresh_at|date:"d M Y, h:i A" }}</div>
+            </div>
+        </div>
+        {% if periodic_rotations %}
+            <div class="border-t border-slate-200 overflow-x-auto">
+                <table class="w-full text-sm text-left">
+                    <thead class="bg-slate-50 text-xs font-semibold uppercase text-slate-600 border-b border-slate-200">
+                        <tr>
+                            <th class="px-5 py-2.5">Cadence</th>
+                            <th class="px-5 py-2.5">Active Exam</th>
+                            <th class="px-5 py-2.5">Cycle Date</th>
+                            <th class="px-5 py-2.5">Next Refresh</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-200">
+                        {% for rot in periodic_rotations %}
+                            <tr>
+                                <td class="px-5 py-2.5 font-semibold text-navy-900">{{ rot.get_cadence_display }}</td>
+                                <td class="px-5 py-2.5">
+                                    {% if rot.examination %}
+                                        <a href="{% url 'administrators:exam_builder' rot.examination.id %}" class="text-xs font-semibold text-navy-700 hover:underline">
+                                            {{ rot.examination.title }} ({{ rot.examination.code }})
+                                        </a>
+                                    {% else %}—{% endif %}
+                                </td>
+                                <td class="px-5 py-2.5 text-xs text-slate-600">{{ rot.cycle_date }}</td>
+                                <td class="px-5 py-2.5 text-xs text-slate-600">{{ rot.next_refresh_at|date:"d M Y, h:i A" }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </div>
+</div>
+<script>
+    document.querySelectorAll('form input:not([type="checkbox"]):not([type="hidden"]), form select').forEach(el => el.classList.add('platform-input'));
+</script>
+{% endblock %}

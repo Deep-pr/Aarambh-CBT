@@ -1,0 +1,186 @@
+{% extends 'layouts/portal_shell.html' %}
+{% block title %}Competition Scoreboard | Aarambh CBT{% endblock %}
+{% block page_heading %}Competition Scoreboard{% endblock %}
+
+{% block header_actions %}
+    <a href="{% url 'students:dashboard' %}" class="btn-secondary px-3.5 py-2 text-xs">
+        &larr; Dashboard
+    </a>
+{% endblock %}
+
+{% block portal_content %}
+<div class="space-y-6 animate-fade-up">
+    <!-- Filter & Mode Bar -->
+    <form method="get" class="saas-card p-4 space-y-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+            <div>
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">View Mode</label>
+                <select name="mode" onchange="this.form.submit()" class="platform-input">
+                    <option value="exam" {% if mode == 'exam' %}selected{% endif %}>Single Examination</option>
+                    <option value="overall" {% if mode == 'overall' %}selected{% endif %}>Overall Standings</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Exam Track</label>
+                <select name="exam_type" onchange="this.form.submit()" class="platform-input">
+                    <option value="">All Tracks</option>
+                    <option value="JEE_MAIN" {% if exam_type_filter == 'JEE_MAIN' %}selected{% endif %}>JEE Main</option>
+                    <option value="JEE_ADVANCED" {% if exam_type_filter == 'JEE_ADVANCED' %}selected{% endif %}>JEE Advanced</option>
+                    <option value="NEET" {% if exam_type_filter == 'NEET' %}selected{% endif %}>NEET UG</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Test Format</label>
+                <select name="test_category" onchange="this.form.submit()" class="platform-input">
+                    <option value="">All Formats</option>
+                    <option value="FULL_LENGTH" {% if test_category_filter == 'FULL_LENGTH' %}selected{% endif %}>Full-Length</option>
+                    <option value="SUBJECT_WISE" {% if test_category_filter == 'SUBJECT_WISE' %}selected{% endif %}>Subject-Wise</option>
+                    <option value="CHAPTER_WISE" {% if test_category_filter == 'CHAPTER_WISE' %}selected{% endif %}>Chapter-Wise</option>
+                </select>
+            </div>
+            {% if mode != 'overall' and released_exams %}
+                <div>
+                    <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Released Examination</label>
+                    <select name="examination" onchange="this.form.submit()" class="platform-input">
+                        {% for ex in released_exams %}
+                            <option value="{{ ex.id }}" {% if selected_exam and ex.id == selected_exam.id %}selected{% endif %}>
+                                {{ ex.title }} ({{ ex.get_exam_type_display }})
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+            {% endif %}
+        </div>
+        <div class="text-xs text-slate-500">
+            Showing only scoreboards explicitly released by an examination administrator.
+        </div>
+    </form>
+
+    {% if standings %}
+        <!-- Personal Competitive Standing Banner -->
+        {% if my_entry %}
+            <div class="bg-navy-900 text-white rounded-xl border border-navy-950 p-6 flex flex-wrap items-center justify-between gap-6">
+                <div>
+                    <span class="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-sky-300">
+                        <span class="live-dot"></span> Your Competitive Standing
+                    </span>
+                    <h2 class="font-display text-xl font-bold mt-1">
+                        Rank #{{ my_entry.rank }} out of {{ total_competitors }} Competitor{{ total_competitors|pluralize }}
+                    </h2>
+                    <p class="text-xs text-slate-300 mt-0.5">
+                        {% if mode == 'overall' %}Cumulative Season Standings{% else %}{{ selected_exam.title }}{% endif %}
+                    </p>
+                </div>
+                <div class="grid grid-cols-3 gap-3 shrink-0">
+                    <div class="px-4 py-2.5 rounded-lg bg-white/10 border border-white/15">
+                        <div class="text-[11px] text-slate-300">Score</div>
+                        <div class="text-lg font-bold font-mono">{{ my_entry.total_marks }} <span class="text-xs font-normal text-slate-300">/ {{ my_entry.max_marks }}</span></div>
+                    </div>
+                    <div class="px-4 py-2.5 rounded-lg bg-white/10 border border-white/15">
+                        <div class="text-[11px] text-slate-300">Percentile</div>
+                        <div class="text-lg font-bold text-emerald-300 font-mono">{{ my_entry.percentile }}%</div>
+                    </div>
+                    <div class="px-4 py-2.5 rounded-lg bg-white/10 border border-white/15">
+                        <div class="text-[11px] text-slate-300">Accuracy</div>
+                        <div class="text-lg font-bold text-sky-300 font-mono">{{ my_entry.accuracy }}%</div>
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+
+        <!-- Top 3 Podium Cards -->
+        <div class="grid md:grid-cols-3 gap-4">
+            {% for item in podium %}
+                <div class="saas-card card-hover p-5 {% if item.rank == 1 %}border-amber-300 bg-amber-50/20{% endif %}">
+                    <div class="flex items-center justify-between">
+                        <span class="px-2.5 py-0.5 rounded-md text-xs font-bold
+                            {% if item.rank == 1 %}bg-amber-400 text-navy-950
+                            {% elif item.rank == 2 %}bg-slate-200 text-slate-800
+                            {% else %}bg-orange-100 text-orange-900 border border-orange-200{% endif %}">
+                            Rank #{{ item.rank }}
+                        </span>
+                        <span class="text-xs font-semibold text-emerald-700 font-mono">{{ item.percentile }} %ile</span>
+                    </div>
+                    <div class="mt-3.5 flex items-center gap-3">
+                        {% include 'includes/user_avatar_badge.html' with avatar_user=item.student size_classes='w-10 h-10 text-xs' %}
+                        <div class="min-w-0">
+                            <div class="font-bold text-sm text-navy-900 flex items-center gap-2 truncate">
+                                {{ item.student.get_full_name|default:item.student.username }}
+                                {% if item.is_me %}
+                                    <span class="px-1.5 py-0.5 rounded bg-navy-900 text-white text-[10px] font-bold">YOU</span>
+                                {% endif %}
+                            </div>
+                            <div class="text-[11px] text-slate-500 font-mono">{{ item.roll_number }}</div>
+                        </div>
+                    </div>
+                    <div class="mt-4 pt-3 border-t border-slate-100 flex items-baseline justify-between">
+                        <div>
+                            <span class="text-xl font-extrabold text-navy-900 font-mono">{{ item.total_marks }}</span>
+                            <span class="text-xs text-slate-500">/ {{ item.max_marks }}</span>
+                        </div>
+                        <span class="text-xs text-slate-600">Accuracy: <strong>{{ item.accuracy }}%</strong></span>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+
+        <!-- Full Standings Table -->
+        <div class="saas-card overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+                <h3 class="font-display text-base font-bold text-navy-900">
+                    {% if mode == 'overall' %}Cumulative Competition Standings{% else %}{{ selected_exam.title }} &mdash; Merit Table{% endif %}
+                </h3>
+                <span class="text-xs font-mono text-slate-500">{{ total_competitors }} Competitor{{ total_competitors|pluralize }}</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm text-left table-pro">
+                    <thead>
+                        <tr>
+                            <th class="px-5 py-3">Rank</th>
+                            <th class="px-5 py-3">Roll No</th>
+                            <th class="px-5 py-3">Candidate</th>
+                            {% if mode == 'overall' %}<th class="px-5 py-3">Exams</th>{% endif %}
+                            <th class="px-5 py-3">Marks</th>
+                            <th class="px-5 py-3">Correct / Wrong</th>
+                            <th class="px-5 py-3">Accuracy</th>
+                            <th class="px-5 py-3 text-right">Percentile</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-200">
+                        {% for row in standings %}
+                            <tr class="{% if row.is_me %}bg-blue-50/70 font-semibold{% endif %}">
+                                <td class="px-5 py-3 font-bold text-navy-900 font-mono">#{{ row.rank }}</td>
+                                <td class="px-5 py-3 font-mono text-xs text-slate-500">{{ row.roll_number }}</td>
+                                <td class="px-5 py-3 text-navy-900">
+                                    <div class="flex items-center gap-2.5">
+                                        {% include 'includes/user_avatar_badge.html' with avatar_user=row.student size_classes='w-7 h-7 text-[10px]' %}
+                                        <span>{{ row.student.get_full_name|default:row.student.username }}</span>
+                                        {% if row.is_me %}
+                                            <span class="px-1.5 py-0.5 rounded bg-navy-900 text-white text-[10px] font-bold">YOU</span>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                                {% if mode == 'overall' %}<td class="px-5 py-3 text-slate-600">{{ row.exams_count }}</td>{% endif %}
+                                <td class="px-5 py-3 font-bold text-navy-900 font-mono">{{ row.total_marks }} / {{ row.max_marks }}</td>
+                                <td class="px-5 py-3 text-xs">
+                                    <span class="text-emerald-700 font-semibold">{{ row.correct }} C</span> &bull;
+                                    <span class="text-red-600 font-semibold">{{ row.incorrect }} W</span>
+                                </td>
+                                <td class="px-5 py-3 text-slate-700 font-mono">{{ row.accuracy }}%</td>
+                                <td class="px-5 py-3 text-right font-semibold text-emerald-700 font-mono">{{ row.percentile }}%</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    {% else %}
+        <div class="saas-card p-12 text-center space-y-2">
+            <h2 class="font-display text-base font-bold text-navy-900">No Released Scoreboards Available Yet</h2>
+            <p class="text-sm text-slate-500 max-w-md mx-auto">
+                Competition rankings appear here once an administrator releases the results for an examination.
+            </p>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

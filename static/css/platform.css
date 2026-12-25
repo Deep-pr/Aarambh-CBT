@@ -1,0 +1,473 @@
+/* Aarambh CBT — Commercial EdTech Design System (Linear / Stripe / NTA Inspired) */
+:root {
+    --color-primary: #142D55;
+    --color-primary-hover: #0F2343;
+    --color-secondary: #2563EB;
+    --color-bg: #F8FAFC;
+    --color-surface: #FFFFFF;
+    --color-text: #172033;
+    --color-muted: #64748B;
+    --color-border: #E2E8F0;
+    --color-success: #16A34A;
+    --color-warning: #D97706;
+    --color-danger: #DC2626;
+    --navy-950: #0C1C38;
+    --navy-900: #142D55;
+    --navy-800: #1C3B6E;
+    --navy-700: #244A88;
+}
+
+html,
+body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+}
+
+h1, h2, h3, .font-display {
+    font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    letter-spacing: -0.015em;
+}
+
+.font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+/* Subtle Architectural Surface Grids (Zero generic AI blobs) */
+.hero-grid-bg {
+    background-image: linear-gradient(to right, rgba(226, 232, 240, 0.5) 1px, transparent 1px),
+                      linear-gradient(to bottom, rgba(226, 232, 240, 0.5) 1px, transparent 1px);
+    background-size: 32px 32px;
+}
+
+.hero-navy-mesh {
+    background-color: #142D55;
+    background-image: radial-gradient(circle at 90% 10%, rgba(37, 99, 235, 0.22), transparent 45%);
+}
+
+/* Surface Cards & Linear-Grade Hairline Elevation */
+.saas-card {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 0.75rem;
+    box-shadow: 0 1px 2px rgba(23, 32, 51, 0.04);
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+                box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+                border-color 0.2s ease;
+}
+
+.card-hover:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px -10px rgba(20, 45, 85, 0.12), 0 2px 6px -1px rgba(20, 45, 85, 0.05);
+    border-color: #CBD5E1;
+}
+
+/* Reusable Button Primitives */
+.btn-press {
+    transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.btn-press:active {
+    transform: scale(0.98);
+}
+
+.btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    background-color: #142D55;
+    color: #FFFFFF;
+    font-weight: 600;
+    border-radius: 0.5rem;
+    transition: background-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+}
+
+.btn-primary:hover {
+    background-color: #0F2343;
+}
+
+.btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    background-color: #FFFFFF;
+    color: #172033;
+    border: 1px solid #CBD5E1;
+    font-weight: 600;
+    border-radius: 0.5rem;
+    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.btn-secondary:hover {
+    background-color: #F8FAFC;
+    border-color: #94A3B8;
+}
+
+/* Instagram-Inspired Profile & Settings Primitives (Clean Navy/Royal Accents) */
+.ig-story-ring {
+    padding: 3px;
+    border-radius: 9999px;
+    background: linear-gradient(135deg, #142D55 0%, #2563EB 100%);
+    box-shadow: 0 4px 12px -4px rgba(20, 45, 85, 0.25);
+}
+
+.ig-highlight-ring {
+    padding: 2px;
+    border-radius: 9999px;
+    background-color: #CBD5E1;
+    transition: transform 0.16s ease, background-color 0.16s ease;
+}
+
+.ig-highlight-item:hover .ig-highlight-ring {
+    transform: scale(1.04);
+    background-color: #2563EB;
+}
+
+.ig-tab-bar {
+    border-top: 1px solid #E2E8F0;
+}
+
+.ig-tab-btn {
+    border-top: 2px solid transparent;
+    margin-top: -1px;
+    transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.ig-tab-btn.is-active {
+    border-top-color: #142D55;
+    color: #142D55;
+}
+
+.ig-pill-btn {
+    background-color: #F1F5F9;
+    color: #172033;
+    border: 1px solid #E2E8F0;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.ig-pill-btn:hover {
+    background-color: #E2E8F0;
+    border-color: #CBD5E1;
+}
+
+/* Clean Enterprise Tables */
+.table-pro thead {
+    background-color: #F8FAFC;
+    border-bottom: 1px solid #E2E8F0;
+}
+
+.table-pro th {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #64748B;
+}
+
+.table-pro tbody tr {
+    transition: background-color 0.12s ease;
+}
+
+.table-pro tbody tr:hover {
+    background-color: #F8FAFC;
+}
+
+/* Lightweight Keyframes */
+@keyframes fadeUpIn {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes scaleFadeIn {
+    from {
+        opacity: 0;
+        transform: scale(0.97);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@keyframes pulseRing {
+    0% {
+        box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.45);
+    }
+    70% {
+        box-shadow: 0 0 0 6px rgba(22, 163, 74, 0);
+    }
+    100% {
+        box-shadow: 0 0 0 0 rgba(22, 163, 74, 0);
+    }
+}
+
+@keyframes timerWarningPulse {
+    0%, 100% {
+        border-color: #DC2626;
+    }
+    50% {
+        border-color: #FCA5A5;
+    }
+}
+
+@keyframes skeletonShimmer {
+    0% {
+        background-position: 200% 0;
+    }
+    100% {
+        background-position: -200% 0;
+    }
+}
+
+@keyframes progressFill {
+    from {
+        transform: scaleX(0);
+    }
+    to {
+        transform: scaleX(1);
+    }
+}
+
+.animate-fade-up {
+    animation: fadeUpIn 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-scale-in {
+    animation: scaleFadeIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-float {
+    /* Kept subtle for structural stability */
+    transition: transform 0.25s ease;
+}
+
+.live-dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 9999px;
+    background-color: #16A34A;
+    animation: pulseRing 2.2s infinite;
+}
+
+.timer-urgent {
+    animation: timerWarningPulse 1.4s ease-in-out infinite;
+}
+
+.skeleton {
+    background: linear-gradient(90deg, #F1F5F9 25%, #E2E8F0 50%, #F1F5F9 75%);
+    background-size: 200% 100%;
+    animation: skeletonShimmer 1.4s infinite linear;
+}
+
+.animate-progress {
+    transform-origin: left center;
+    animation: progressFill 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.stagger-1 { animation-delay: 0.03s; }
+.stagger-2 { animation-delay: 0.06s; }
+.stagger-3 { animation-delay: 0.09s; }
+.stagger-4 { animation-delay: 0.12s; }
+.stagger-5 { animation-delay: 0.15s; }
+.stagger-6 { animation-delay: 0.18s; }
+
+@media (prefers-reduced-motion: reduce) {
+    .animate-fade-up,
+    .animate-scale-in,
+    .animate-progress,
+    .live-dot,
+    .timer-urgent,
+    .skeleton {
+        animation: none !important;
+    }
+    .card-hover:hover {
+        transform: none;
+    }
+}
+
+/* Sidebar Navigation Links */
+.sidebar-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.625rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.5rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: #CBD5E1;
+    transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.sidebar-link:hover {
+    background-color: rgba(255, 255, 255, 0.08);
+    color: #FFFFFF;
+}
+
+.sidebar-link.is-active {
+    background-color: rgba(37, 99, 235, 0.22);
+    color: #FFFFFF;
+    font-weight: 600;
+    box-shadow: inset 3px 0 0 #60A5FA;
+}
+
+/* NTA Question Palette Colors */
+.palette-btn {
+    width: 38px;
+    height: 36px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    transition: transform 0.1s ease, box-shadow 0.14s ease;
+    cursor: pointer;
+    border: 1px solid #CBD5E1;
+}
+
+.palette-btn:hover {
+    transform: translateY(-1px);
+}
+
+.palette-btn.is-current {
+    box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 4px #142D55;
+}
+
+.status-NOT_VISITED {
+    background-color: #E2E8F0;
+    color: #334155;
+    border-color: #CBD5E1;
+}
+
+.status-NOT_ANSWERED {
+    background-color: #DC2626;
+    color: #FFFFFF;
+    border-color: #B91C1C;
+}
+
+.status-ANSWERED {
+    background-color: #16A34A;
+    color: #FFFFFF;
+    border-color: #15803D;
+}
+
+.status-MARKED_FOR_REVIEW {
+    background-color: #7C3AED;
+    color: #FFFFFF;
+    border-color: #6D28D9;
+    border-radius: 9999px;
+}
+
+.status-ANSWERED_AND_MARKED {
+    background-color: #7C3AED;
+    color: #FFFFFF;
+    border-color: #6D28D9;
+    border-radius: 9999px;
+}
+
+.status-ANSWERED_AND_MARKED::after {
+    content: "";
+    position: absolute;
+    bottom: -2px;
+    right: -2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 9999px;
+    background-color: #16A34A;
+    border: 2px solid #FFFFFF;
+}
+
+/* Form Inputs Baseline */
+.platform-input,
+select.platform-input,
+textarea.platform-input {
+    width: 100%;
+    min-height: 38px;
+    border: 1px solid #CBD5E1;
+    border-radius: 0.5rem;
+    padding: 0.45rem 0.75rem;
+    font-size: 0.875rem;
+    line-height: 1.4;
+    background-color: #FFFFFF;
+    color: #172033;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+select.platform-input {
+    height: 38px;
+    white-space: nowrap;
+}
+
+.platform-input:hover:not(:disabled) {
+    border-color: #94A3B8;
+}
+
+.platform-input:focus {
+    outline: none;
+    border-color: #2563EB;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+@media (max-width: 640px) {
+    .platform-input,
+    select.platform-input,
+    textarea.platform-input {
+        font-size: 1rem;
+    }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+    display: none;
+}
+.no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+}
+
+button:not(:disabled),
+[role="button"] {
+    cursor: pointer;
+}
+
+button:focus-visible,
+a:focus-visible {
+    outline: 2px solid #2563EB;
+    outline-offset: 2px;
+}
+
+/* Clean Print / Save-as-PDF Scorecard Styles */
+@media print {
+    body {
+        background-color: #FFFFFF !important;
+        color: #172033 !important;
+    }
+    #portal-sidebar,
+    #sidebar-backdrop,
+    header,
+    footer,
+    .no-print {
+        display: none !important;
+    }
+    main {
+        padding: 0 !important;
+        max-width: 100% !important;
+    }
+    .saas-card {
+        box-shadow: none !important;
+        border-color: #CBD5E1 !important;
+        break-inside: avoid;
+    }
+}

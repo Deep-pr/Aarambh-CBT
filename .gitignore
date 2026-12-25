@@ -1,0 +1,26 @@
+# Environments & Secrets (NEVER commit .env)
+.env
+*.env.local
+
+# Virtual environments
+.venv/
+venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.log
+
+# Local database, collected staticfiles & uploaded media
+db.sqlite3
+db.sqlite3-journal
+staticfiles/
+media/
+
+# Archives & OS / Editor files
+*.zip
+.DS_Store
+.vscode/
+.idea/
+.qodo/

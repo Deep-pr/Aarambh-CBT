@@ -1,0 +1,387 @@
+{% extends 'layouts/portal_shell.html' %}
+{% block title %}@{{ user.username }} &bull; Admin Profile &amp; Settings | Aarambh CBT{% endblock %}
+{% block page_heading %}Administrator Profile &amp; Settings{% endblock %}
+
+{% block portal_content %}
+<div class="max-w-5xl mx-auto space-y-6 animate-fade-up">
+    <!-- Instagram-Inspired Executive Admin Header -->
+    <section class="saas-card p-6 sm:p-8 space-y-6">
+        <div class="flex flex-col md:flex-row md:items-center gap-6 md:gap-10">
+            <!-- Left: Story-Ring Circular Avatar -->
+            <div class="flex justify-center md:justify-start shrink-0">
+                <div class="relative group">
+                    <div class="ig-story-ring">
+                        <div class="w-24 h-24 sm:w-32 sm:h-32 rounded-full overflow-hidden ring-4 ring-white bg-gradient-to-br {{ user.avatar_gradient_class }} flex items-center justify-center text-white font-extrabold text-3xl">
+                            {% if user.avatar %}
+                                <img id="hero-avatar-img" src="{{ user.avatar.url }}" alt="{{ user.get_full_name|default:user.username }}" class="w-full h-full object-cover">
+                                <span id="hero-avatar-initials" class="hidden">{{ user.initials }}</span>
+                            {% else %}
+                                <img id="hero-avatar-img" src="" alt="{{ user.get_full_name|default:user.username }}" class="hidden w-full h-full object-cover">
+                                <span id="hero-avatar-initials">{{ user.initials }}</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <button type="button" id="hero-avatar-camera-btn" title="Change profile photo"
+                            class="absolute bottom-1 right-1 w-9 h-9 rounded-full bg-navy-900 hover:bg-sky-600 text-white shadow-md ring-2 ring-white flex items-center justify-center transition-all group-hover:scale-105">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Right: Handle Row, Operational Counts & Bio -->
+            <div class="flex-1 min-w-0 space-y-4">
+                <div class="flex flex-wrap items-center justify-center md:justify-start gap-2.5">
+                    <div class="flex items-center gap-1.5 mr-1">
+                        <span class="text-lg sm:text-xl font-bold text-navy-900 tracking-tight">{{ user.username }}</span>
+                        <span title="Verified Administrator" class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-sky-500 text-white">
+                            <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                        </span>
+                    </div>
+
+                    <button type="button" data-jump-admin-tab="overview"
+                            class="ig-pill-btn btn-press px-4 py-1.5 rounded-lg text-xs font-semibold">
+                        Edit profile
+                    </button>
+                    <button type="button" data-jump-admin-tab="security"
+                            class="ig-pill-btn btn-press px-3.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5">
+                        <svg class="w-3.5 h-3.5 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                        Settings
+                    </button>
+                    <a href="{% url 'administrators:dashboard' %}"
+                       class="btn-press px-4 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-xs font-semibold shadow-sm">
+                        Analytics
+                    </a>
+                </div>
+
+                <div class="grid grid-cols-4 sm:flex sm:flex-wrap items-center justify-center md:justify-start gap-3 sm:gap-7 py-2 border-y border-slate-100 text-center sm:text-left">
+                    <div>
+                        <span class="font-extrabold text-sm sm:text-base text-navy-900">{{ questions_authored }}</span>
+                        <span class="block sm:inline text-[11px] sm:text-xs text-slate-500 sm:ml-1">authored</span>
+                    </div>
+                    <div>
+                        <span class="font-extrabold text-sm sm:text-base text-emerald-700">{{ questions_approved }}</span>
+                        <span class="block sm:inline text-[11px] sm:text-xs text-slate-500 sm:ml-1">approved</span>
+                    </div>
+                    <div>
+                        <span class="font-extrabold text-sm sm:text-base text-navy-900">{{ exams_created }}</span>
+                        <span class="block sm:inline text-[11px] sm:text-xs text-slate-500 sm:ml-1">exams</span>
+                    </div>
+                    <div>
+                        <span class="font-extrabold text-sm sm:text-base text-amber-600">{{ results_released }}</span>
+                        <span class="block sm:inline text-[11px] sm:text-xs text-slate-500 sm:ml-1">released</span>
+                    </div>
+                </div>
+
+                <div class="space-y-1.5 text-center md:text-left">
+                    <div class="flex flex-wrap items-center justify-center md:justify-start gap-2">
+                        <h1 class="text-sm sm:text-base font-bold text-navy-900">{{ user.get_full_name|default:user.username }}</h1>
+                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                            {{ admin_profile.designation }}
+                        </span>
+                        {% if user.is_superuser %}
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                Superuser
+                            </span>
+                        {% endif %}
+                        <span class="font-mono text-[11px] font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                            {{ admin_profile.employee_code }}
+                        </span>
+                    </div>
+                    {% if user.bio %}
+                        <p class="text-xs sm:text-sm text-slate-700 leading-relaxed">{{ user.bio }}</p>
+                    {% endif %}
+                    <div class="flex flex-wrap items-center justify-center md:justify-start gap-x-3 gap-y-1 text-xs text-slate-500">
+                        <span class="font-medium text-navy-800">{{ admin_profile.department }}</span>
+                        <span>&bull; {{ user.email }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Story Highlights Strip -->
+        <div class="pt-3 border-t border-slate-100 flex items-center gap-5 overflow-x-auto no-scrollbar pb-1">
+            <button type="button" data-jump-admin-tab="overview" class="ig-highlight-item flex flex-col items-center gap-1.5 shrink-0">
+                <span class="ig-highlight-ring">
+                    <span class="w-14 h-14 rounded-full bg-white ring-2 ring-white flex items-center justify-center text-xs font-extrabold text-navy-900">
+                        {{ completeness.percent }}%
+                    </span>
+                </span>
+                <span class="text-[11px] font-medium text-slate-700">Setup</span>
+            </button>
+
+            <a href="{% url 'administrators:ai_pending_review' %}" class="ig-highlight-item flex flex-col items-center gap-1.5 shrink-0">
+                <span class="ig-highlight-ring">
+                    <span class="w-14 h-14 rounded-full bg-white ring-2 ring-white flex items-center justify-center text-xs font-extrabold text-amber-600">
+                        AI
+                    </span>
+                </span>
+                <span class="text-[11px] font-medium text-slate-700">Pending AI</span>
+            </a>
+
+            <a href="{% url 'administrators:exam_list' %}" class="ig-highlight-item flex flex-col items-center gap-1.5 shrink-0">
+                <span class="ig-highlight-ring">
+                    <span class="w-14 h-14 rounded-full bg-white ring-2 ring-white flex items-center justify-center text-xs font-extrabold text-indigo-700">
+                        {{ exams_created }}
+                    </span>
+                </span>
+                <span class="text-[11px] font-medium text-slate-700">Exams</span>
+            </a>
+
+            <button type="button" data-jump-admin-tab="audit" class="ig-highlight-item flex flex-col items-center gap-1.5 shrink-0">
+                <span class="ig-highlight-ring">
+                    <span class="w-14 h-14 rounded-full bg-white ring-2 ring-white flex items-center justify-center text-xs font-extrabold text-emerald-700">
+                        Log
+                    </span>
+                </span>
+                <span class="text-[11px] font-medium text-slate-700">Audit Trail</span>
+            </button>
+
+            <button type="button" data-jump-admin-tab="security" class="ig-highlight-item flex flex-col items-center gap-1.5 shrink-0">
+                <span class="ig-highlight-ring">
+                    <span class="w-14 h-14 rounded-full bg-white ring-2 ring-white flex items-center justify-center text-navy-900">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+                    </span>
+                </span>
+                <span class="text-[11px] font-medium text-slate-700">Security</span>
+            </button>
+        </div>
+    </section>
+
+    <!-- Instagram-Style Top-Border Tab Bar -->
+    <div id="admin-tabs-anchor" class="ig-tab-bar flex items-center justify-start sm:justify-center px-2 gap-4 sm:gap-8 overflow-x-auto no-scrollbar">
+        <button type="button" data-admin-tab="all"
+                class="admin-tab-btn ig-tab-btn py-3 px-2 text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 whitespace-nowrap {% if active_tab == 'all' %}is-active{% else %}text-slate-400 hover:text-slate-700{% endif %}">
+            All
+        </button>
+        <button type="button" data-admin-tab="overview"
+                class="admin-tab-btn ig-tab-btn py-3 px-2 text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 whitespace-nowrap {% if active_tab == 'overview' %}is-active{% else %}text-slate-400 hover:text-slate-700{% endif %}">
+            Edit Profile
+        </button>
+        <button type="button" data-admin-tab="security"
+                class="admin-tab-btn ig-tab-btn py-3 px-2 text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 whitespace-nowrap {% if active_tab == 'security' %}is-active{% else %}text-slate-400 hover:text-slate-700{% endif %}">
+            Settings &amp; Security
+        </button>
+        <button type="button" data-admin-tab="audit"
+                class="admin-tab-btn ig-tab-btn py-3 px-2 text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 whitespace-nowrap {% if active_tab == 'audit' %}is-active{% else %}text-slate-400 hover:text-slate-700{% endif %}">
+            Governance Audit
+        </button>
+    </div>
+
+    <!-- Tab 1: Identity & Directorate Settings -->
+    <div id="admin-panel-overview" class="admin-tab-panel {% if active_tab != 'all' and active_tab != 'overview' %}hidden{% endif %}">
+        <div class="grid lg:grid-cols-12 gap-6 items-start">
+            <div class="lg:col-span-4 space-y-5">
+                <div class="saas-card overflow-hidden">
+                    <div class="px-5 py-4 border-b border-slate-100">
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Settings Center</div>
+                        <div class="text-sm font-bold text-navy-900 mt-0.5">Administrator Controls</div>
+                    </div>
+                    <div class="divide-y divide-slate-100 text-xs">
+                        <button type="button" data-jump-admin-tab="overview" class="w-full px-5 py-3 flex items-center justify-between hover:bg-slate-50 text-left font-semibold text-navy-900">
+                            <span>Identity &amp; Photo</span>
+                            <span class="text-slate-400">&rsaquo;</span>
+                        </button>
+                        <button type="button" data-jump-admin-tab="security" class="w-full px-5 py-3 flex items-center justify-between hover:bg-slate-50 text-left font-medium text-slate-700">
+                            <span>Password &amp; Security</span>
+                            <span class="text-slate-400">&rsaquo;</span>
+                        </button>
+                        <button type="button" data-jump-admin-tab="audit" class="w-full px-5 py-3 flex items-center justify-between hover:bg-slate-50 text-left font-medium text-slate-700">
+                            <span>Audit Trail</span>
+                            <span class="text-slate-400">&rsaquo;</span>
+                        </button>
+                        <a href="{% url 'administrators:daily_schedule' %}" class="px-5 py-3 flex items-center justify-between hover:bg-slate-50 font-medium text-slate-700">
+                            <span>Daily AI Schedule</span>
+                            <span class="text-slate-400">&rsaquo;</span>
+                        </a>
+                    </div>
+                </div>
+
+                <div class="saas-card p-5 space-y-3.5">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-sm font-bold text-navy-900">Executive Setup</h3>
+                        <span class="text-xs font-extrabold text-emerald-700">{{ completeness.percent }}%</span>
+                    </div>
+                    <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                        <div class="h-full bg-gradient-to-r from-navy-900 to-emerald-500 rounded-full" style="width: {{ completeness.percent }}%"></div>
+                    </div>
+                    {% if completeness.missing %}
+                        <ul class="list-disc list-inside text-[11px] text-slate-500 space-y-0.5">
+                            {% for item in completeness.missing %}
+                                <li>Add {{ item }}</li>
+                            {% endfor %}
+                        </ul>
+                    {% else %}
+                        <p class="text-xs font-medium text-emerald-700">Executive profile is 100% complete.</p>
+                    {% endif %}
+                </div>
+
+                <div class="saas-card overflow-hidden text-xs">
+                    <div class="px-5 py-3.5 border-b border-slate-100 font-bold text-navy-900 text-sm">Directorate Card</div>
+                    <div class="divide-y divide-slate-100">
+                        <div class="px-5 py-2.5 flex justify-between gap-2">
+                            <span class="text-slate-500">Employee ID</span>
+                            <span class="font-mono font-bold text-navy-900">{{ admin_profile.employee_code }}</span>
+                        </div>
+                        <div class="px-5 py-2.5 flex justify-between gap-2">
+                            <span class="text-slate-500">Default Track</span>
+                            <span class="font-semibold text-slate-800">{{ admin_profile.get_default_exam_track_display }}</span>
+                        </div>
+                        <div class="px-5 py-2.5 flex justify-between gap-2">
+                            <span class="text-slate-500">Office / Campus</span>
+                            <span class="font-semibold text-slate-800 text-right">{{ admin_profile.office_location|default:"Central Board" }}</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <form method="post" enctype="multipart/form-data" class="lg:col-span-8 saas-card p-6 sm:p-7 space-y-6">
+                {% csrf_token %}
+                <input type="hidden" name="form_action" value="update_profile">
+                <div class="border-b border-slate-100 pb-4">
+                    <h2 class="text-base font-bold text-navy-900">Edit Administrator Profile</h2>
+                    <p class="text-xs text-slate-500 mt-0.5">Configure your profile photo, board designation, and governance metadata.</p>
+                </div>
+
+                {% url 'administrators:api_photo_upload' as admin_photo_upload_url %}
+                {% include 'includes/profile_avatar_controls.html' with photo_upload_url=admin_photo_upload_url %}
+
+                <div class="space-y-4">
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Personal Identity</div>
+                    <div class="grid sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">First Name</label>
+                            <input type="text" name="first_name" value="{{ user.first_name }}" required class="platform-input">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Last Name</label>
+                            <input type="text" name="last_name" value="{{ user.last_name }}" required class="platform-input">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Governance Signature / Bio</label>
+                        <input type="text" name="bio" value="{{ user.bio }}" maxlength="240" placeholder="e.g. Chief Paper Setter — Physics & AI Quality Assurance" class="platform-input">
+                    </div>
+                </div>
+
+                <div class="space-y-4 pt-2 border-t border-slate-100">
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Directorate &amp; Contact</div>
+                    <div class="grid sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Official Designation</label>
+                            <input type="text" name="designation" value="{{ admin_profile.designation }}" required class="platform-input">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Department / Board</label>
+                            <input type="text" name="department" value="{{ admin_profile.department }}" required class="platform-input">
+                        </div>
+                    </div>
+
+                    <div class="grid sm:grid-cols-3 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Default Exam Track</label>
+                            <select name="default_exam_track" class="platform-input">
+                                {% for code, label in track_choices %}
+                                    <option value="{{ code }}" {% if admin_profile.default_exam_track == code %}selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Office / Campus Location</label>
+                            <input type="text" name="office_location" value="{{ admin_profile.office_location }}" placeholder="e.g. Block A, New Delhi" class="platform-input">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Contact Phone</label>
+                            <input type="text" name="phone" value="{{ user.phone }}" class="platform-input">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pt-4 border-t border-slate-100 flex justify-end">
+                    <button type="submit" class="btn-press px-6 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-semibold shadow-sm">
+                        Save Administrator Profile
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Tab 2: Password & Security -->
+    <div id="admin-panel-security" class="admin-tab-panel {% if active_tab != 'all' and active_tab != 'security' %}hidden{% endif %}">
+        {% include 'includes/profile_security_tab.html' %}
+    </div>
+
+    <!-- Tab 3: Personal Governance Audit Log -->
+    <div id="admin-panel-audit" class="admin-tab-panel {% if active_tab != 'all' and active_tab != 'audit' %}hidden{% endif %}">
+        <div class="saas-card overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-100">
+                <h3 class="text-sm font-bold text-navy-900">Your Recent Governance Activity</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Immutable audit log of your latest administrative actions.</p>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left">
+                    <thead class="bg-slate-50 font-semibold uppercase text-slate-600 border-b border-slate-200">
+                        <tr>
+                            <th class="px-5 py-3">Timestamp</th>
+                            <th class="px-5 py-3">Action</th>
+                            <th class="px-5 py-3">Target</th>
+                            <th class="px-5 py-3">IP Address</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        {% for log in recent_logs %}
+                            <tr class="hover:bg-slate-50">
+                                <td class="px-5 py-3 text-slate-600 whitespace-nowrap">{{ log.created_at|date:"d M Y, H:i:s" }}</td>
+                                <td class="px-5 py-3">
+                                    <span class="px-2 py-0.5 rounded bg-navy-900/5 text-navy-900 font-mono font-semibold">{{ log.action }}</span>
+                                </td>
+                                <td class="px-5 py-3 text-slate-700">{{ log.target_model }} {% if log.target_id %}#{{ log.target_id }}{% endif %}</td>
+                                <td class="px-5 py-3 font-mono text-slate-500">{{ log.ip_address|default:"—" }}</td>
+                            </tr>
+                        {% empty %}
+                            <tr>
+                                <td colspan="4" class="p-8 text-center text-slate-500">No governance audit events recorded yet.</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    const btns = document.querySelectorAll('.admin-tab-btn');
+    const panels = document.querySelectorAll('.admin-tab-panel');
+    const anchor = document.getElementById('admin-tabs-anchor');
+
+    function activateAdminTab(target, shouldScroll) {
+        btns.forEach((b) => {
+            const active = b.getAttribute('data-admin-tab') === target;
+            b.classList.toggle('is-active', active);
+            b.classList.toggle('text-slate-400', !active);
+        });
+        panels.forEach((p) => {
+            p.classList.toggle('hidden', target !== 'all' && p.id !== `admin-panel-${target}`);
+        });
+        if (shouldScroll && anchor) {
+            anchor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    }
+
+    btns.forEach((btn) => {
+        btn.addEventListener('click', () => activateAdminTab(btn.getAttribute('data-admin-tab'), false));
+    });
+
+    document.querySelectorAll('[data-jump-admin-tab]').forEach((el) => {
+        el.addEventListener('click', () => activateAdminTab(el.getAttribute('data-jump-admin-tab'), true));
+    });
+
+    document.getElementById('hero-avatar-camera-btn')?.addEventListener('click', () => {
+        activateAdminTab('overview', false);
+        document.getElementById('id_avatar_input')?.click();
+    });
+})();
+</script>
+{% endblock %}

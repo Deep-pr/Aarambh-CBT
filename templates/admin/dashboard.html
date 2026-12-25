@@ -1,0 +1,310 @@
+{% extends 'layouts/portal_shell.html' %}
+{% block title %}Administrator Analytics | Aarambh CBT{% endblock %}
+{% block page_heading %}Examination Analytics &amp; Operations{% endblock %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block header_actions %}
+    <a href="{% url 'administrators:ai_generator' %}" class="btn-primary px-3.5 py-2 text-xs">
+        + AI Questions
+    </a>
+    <a href="{% url 'administrators:exam_create' %}" class="hidden sm:inline-flex btn-secondary px-3.5 py-2 text-xs">
+        + New Exam
+    </a>
+    <a href="{% url 'administrators:export_csv' %}?{{ request.GET.urlencode }}" class="hidden md:inline-flex btn-secondary px-3.5 py-2 text-xs">
+        Export CSV
+    </a>
+{% endblock %}
+
+{% block portal_content %}
+<div class="space-y-6 animate-fade-up">
+    <!-- Executive Summary KPI Cards -->
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+        <div class="saas-card card-hover p-5 flex items-start justify-between">
+            <div>
+                <div class="text-xs font-medium text-slate-500">Registered Students</div>
+                <div class="text-2xl font-extrabold font-mono text-navy-900 mt-1" data-countup="{{ summary.total_students }}">{{ summary.total_students }}</div>
+                <div class="text-[11px] text-slate-400 mt-1">Active candidate pool</div>
+            </div>
+            <span class="w-9 h-9 rounded-lg bg-slate-100 text-navy-900 flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+            </span>
+        </div>
+
+        <div class="saas-card card-hover p-5 flex items-start justify-between">
+            <div>
+                <div class="text-xs font-medium text-slate-500">Examinations</div>
+                <div class="text-2xl font-extrabold font-mono text-navy-900 mt-1" data-countup="{{ summary.total_exams }}">{{ summary.total_exams }}</div>
+                <div class="text-[11px] text-slate-400 mt-1">JEE &amp; NEET tracks</div>
+            </div>
+            <span class="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+            </span>
+        </div>
+
+        <div class="saas-card card-hover p-5 flex items-start justify-between">
+            <div>
+                <div class="text-xs font-medium text-slate-500">Question Bank</div>
+                <div class="text-2xl font-extrabold font-mono text-navy-900 mt-1" data-countup="{{ summary.total_questions }}">{{ summary.total_questions }}</div>
+                <div class="text-[11px] text-slate-400 mt-1">8 CBT formats</div>
+            </div>
+            <span class="w-9 h-9 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+            </span>
+        </div>
+
+        <div class="saas-card card-hover p-5 flex items-start justify-between">
+            <div>
+                <div class="text-xs font-medium text-slate-500">Exam Attempts</div>
+                <div class="text-2xl font-extrabold font-mono text-navy-900 mt-1" data-countup="{{ summary.total_attempts }}">{{ summary.total_attempts }}</div>
+                <div class="text-[11px] text-emerald-700 font-semibold mt-1">{{ summary.completion_rate }}% completed</div>
+            </div>
+            <span class="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            </span>
+        </div>
+
+        <a href="{% url 'administrators:ai_pending_review' %}" class="col-span-2 sm:col-span-1 saas-card card-hover p-5 border-amber-300 bg-amber-50/40 hover:border-amber-500 flex items-start justify-between">
+            <div>
+                <div class="text-xs font-semibold text-amber-900">Pending AI Review</div>
+                <div class="text-2xl font-extrabold font-mono text-amber-700 mt-1" data-countup="{{ summary.pending_ai_questions }}">{{ summary.pending_ai_questions }}</div>
+                <div class="text-[11px] text-amber-800 font-medium mt-1">Review &amp; approve &rarr;</div>
+            </div>
+            <span class="w-9 h-9 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+            </span>
+        </a>
+    </div>
+
+    <!-- Analytics Filters -->
+    <form method="get" class="saas-card p-4 grid sm:grid-cols-3 lg:grid-cols-6 gap-3 items-end">
+        <div>
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Student</label>
+            <input type="text" name="student" value="{{ filters.student }}" placeholder="Name / Roll No" class="platform-input">
+        </div>
+        <div>
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Examination</label>
+            <select name="examination" class="platform-input">
+                <option value="">All Exams</option>
+                {% for ex in examinations %}
+                    <option value="{{ ex.id }}" {% if filters.examination == ex.id|stringformat:'s' %}selected{% endif %}>{{ ex.title }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Subject</label>
+            <select name="subject" class="platform-input">
+                <option value="">All Subjects</option>
+                {% for sub in subjects %}
+                    <option value="{{ sub.id }}" {% if filters.subject == sub.id|stringformat:'s' %}selected{% endif %}>{{ sub.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Test Type</label>
+            <select name="test_type" class="platform-input">
+                <option value="">All Types</option>
+                <option value="FULL_LENGTH" {% if filters.test_type == 'FULL_LENGTH' %}selected{% endif %}>Full-Length</option>
+                <option value="SUBJECT_WISE" {% if filters.test_type == 'SUBJECT_WISE' %}selected{% endif %}>Subject-Wise</option>
+                <option value="CHAPTER_WISE" {% if filters.test_type == 'CHAPTER_WISE' %}selected{% endif %}>Chapter-Wise</option>
+            </select>
+        </div>
+        <div>
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">From Date</label>
+            <input type="date" name="date_from" value="{{ filters.date_from }}" class="platform-input">
+        </div>
+        <div class="flex gap-2">
+            <button type="submit" class="flex-1 btn-primary py-2 px-3 text-xs">Apply</button>
+            <a href="{% url 'administrators:dashboard' %}" class="btn-secondary py-2 px-3 text-xs">Reset</a>
+        </div>
+    </form>
+
+    <!-- Score KPIs -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div class="saas-card p-4">
+            <div class="text-xs font-medium text-slate-500">Average Score</div>
+            <div class="text-2xl font-bold font-mono text-navy-900 mt-1">{{ summary.avg_marks }}</div>
+        </div>
+        <div class="saas-card p-4">
+            <div class="text-xs font-medium text-slate-500">Highest Score</div>
+            <div class="text-2xl font-bold font-mono text-emerald-700 mt-1">{{ summary.highest_marks }}</div>
+        </div>
+        <div class="saas-card p-4">
+            <div class="text-xs font-medium text-slate-500">Lowest Score</div>
+            <div class="text-2xl font-bold font-mono text-red-600 mt-1">{{ summary.lowest_marks }}</div>
+        </div>
+        <div class="saas-card p-4">
+            <div class="text-xs font-medium text-slate-500">Average Accuracy</div>
+            <div class="text-2xl font-bold font-mono text-navy-900 mt-1">{{ summary.avg_accuracy }}%</div>
+        </div>
+    </div>
+
+    <!-- Analytics Charts -->
+    <div class="grid lg:grid-cols-3 gap-6">
+        <div class="saas-card p-5">
+            <h2 class="font-display text-sm font-bold text-navy-900 mb-4">Subject-Wise Average Marks</h2>
+            <canvas id="subjectChart" height="210"></canvas>
+        </div>
+        <div class="saas-card p-5">
+            <h2 class="font-display text-sm font-bold text-navy-900 mb-4">Response Distribution</h2>
+            <canvas id="responseChart" height="210"></canvas>
+        </div>
+        <div class="saas-card p-5">
+            <h2 class="font-display text-sm font-bold text-navy-900 mb-4">Accuracy by Difficulty (%)</h2>
+            <canvas id="difficultyChart" height="210"></canvas>
+        </div>
+    </div>
+
+    <!-- Rankings & Difficulty Breakdown -->
+    <div class="grid lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-8 saas-card overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+                <div>
+                    <h2 class="font-display text-base font-bold text-navy-900">Student Merit Rankings</h2>
+                    <p class="text-xs text-slate-500">Manage student visibility from Results &amp; Score Release</p>
+                </div>
+                <a href="{% url 'administrators:results_list' %}" class="text-xs font-semibold text-blue-600 hover:underline">Manage Releases &rarr;</a>
+            </div>
+            {% if top_results %}
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm text-left table-pro">
+                        <thead>
+                            <tr>
+                                <th class="px-5 py-3">Rank</th>
+                                <th class="px-5 py-3">Candidate</th>
+                                <th class="px-5 py-3">Examination</th>
+                                <th class="px-5 py-3">Score</th>
+                                <th class="px-5 py-3">Accuracy</th>
+                                <th class="px-5 py-3">Visibility</th>
+                                <th class="px-5 py-3 text-right">Report</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-200">
+                            {% for res in top_results %}
+                                <tr>
+                                    <td class="px-5 py-3 font-bold font-mono text-navy-900">#{{ forloop.counter }}</td>
+                                    <td class="px-5 py-3">
+                                        <div class="font-medium text-navy-900">{{ res.student.get_full_name|default:res.student.username }}</div>
+                                        <div class="text-xs text-slate-500 font-mono">{{ res.student.student_profile.roll_number|default:res.student.username }}</div>
+                                    </td>
+                                    <td class="px-5 py-3 text-slate-600 text-xs">{{ res.examination.title }}</td>
+                                    <td class="px-5 py-3 font-bold font-mono text-navy-900">{{ res.total_marks }} / {{ res.max_marks }}</td>
+                                    <td class="px-5 py-3 font-mono text-slate-700">{{ res.accuracy_percentage }}%</td>
+                                    <td class="px-5 py-3">
+                                        {% if res.is_visible_to_student %}
+                                            <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Released</span>
+                                        {% else %}
+                                            <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">Hidden</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="px-5 py-3 text-right">
+                                        <a href="{% url 'administrators:result_detail' res.id %}" class="text-xs font-semibold text-blue-600 hover:underline">Inspect</a>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="p-8 text-center text-sm text-slate-500">No evaluated examination attempts match the selected filters.</div>
+            {% endif %}
+        </div>
+
+        <div class="lg:col-span-4 space-y-6">
+            <div class="saas-card p-5">
+                <h2 class="font-display text-sm font-bold text-navy-900 mb-3">Question Difficulty Analysis</h2>
+                <div class="space-y-3">
+                    {% for d in difficulty_stats %}
+                        <div class="p-3 rounded-lg bg-[#F8FAFC] border border-slate-200 space-y-2">
+                            <div class="flex items-center justify-between text-xs font-semibold text-slate-800">
+                                <span>{{ d.label }}</span>
+                                <span class="font-mono">{{ d.accuracy }}% Accuracy</span>
+                            </div>
+                            <div class="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                                <div class="h-full bg-navy-900 rounded-full animate-progress" style="width: {{ d.accuracy }}%"></div>
+                            </div>
+                            <div class="text-[11px] text-slate-500 font-mono">
+                                Correct: {{ d.correct }} &bull; Wrong: {{ d.incorrect }} &bull; Total: {{ d.total }}
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div class="saas-card p-5">
+                <h2 class="font-display text-sm font-bold text-navy-900 mb-3">Recent Audit Activity</h2>
+                <div class="space-y-2.5 text-xs">
+                    {% for log in recent_logs %}
+                        <div class="border-b border-slate-100 pb-2 last:border-none">
+                            <div class="font-semibold text-navy-900 font-mono text-[11px]">{{ log.action }}</div>
+                            <div class="text-slate-500 mt-0.5">{{ log.admin_user.username|default:"System" }} &bull; {{ log.created_at|date:"d M, H:i" }}</div>
+                        </div>
+                    {% empty %}
+                        <p class="text-slate-500">No activity logged yet.</p>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const chartData = {{ chart_data_json|safe }};
+    Chart.defaults.font.family = 'Inter, system-ui, sans-serif';
+    Chart.defaults.color = '#64748B';
+
+    new Chart(document.getElementById('subjectChart'), {
+        type: 'bar',
+        data: {
+            labels: chartData.subject_labels.length ? chartData.subject_labels : ['Physics', 'Chemistry', 'Mathematics'],
+            datasets: [{
+                label: 'Average Marks',
+                data: chartData.subject_values.length ? chartData.subject_values : [0, 0, 0],
+                backgroundColor: '#142D55',
+                borderRadius: 6
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: { legend: { display: false } },
+            scales: { x: { grid: { display: false } }, y: { grid: { color: '#F1F5F9' } } }
+        }
+    });
+
+    new Chart(document.getElementById('responseChart'), {
+        type: 'doughnut',
+        data: {
+            labels: ['Correct', 'Incorrect', 'Unattempted'],
+            datasets: [{
+                data: chartData.correct_vs_incorrect,
+                backgroundColor: ['#16A34A', '#DC2626', '#94A3B8'],
+                borderWidth: 0
+            }]
+        },
+        options: { responsive: true, cutout: '65%' }
+    });
+
+    new Chart(document.getElementById('difficultyChart'), {
+        type: 'bar',
+        data: {
+            labels: chartData.difficulty_labels,
+            datasets: [{
+                label: 'Accuracy %',
+                data: chartData.difficulty_accuracy,
+                backgroundColor: ['#16A34A', '#2563EB', '#142D55'],
+                borderRadius: 6
+            }]
+        },
+        options: {
+            responsive: true,
+            scales: {
+                x: { grid: { display: false } },
+                y: { beginAtZero: true, max: 100, grid: { color: '#F1F5F9' } }
+            },
+            plugins: { legend: { display: false } }
+        }
+    });
+</script>
+{% endblock %}

@@ -1,0 +1,82 @@
+{% extends 'base.html' %}
+{% block title %}Submission Confirmation | {{ receipt.examination_title }}{% endblock %}
+
+{% block content %}
+<div class="max-w-2xl mx-auto px-4 py-12 animate-fade-up">
+    <div class="saas-card overflow-hidden">
+        <div class="bg-emerald-700 text-white px-6 py-6 flex items-center gap-4 border-b border-emerald-800">
+            <div class="w-11 h-11 rounded-full bg-white/15 flex items-center justify-center shrink-0">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+            </div>
+            <div>
+                <h1 class="font-display text-xl font-bold">Examination Submitted Successfully</h1>
+                <p class="text-xs sm:text-sm text-emerald-100 mt-0.5">Your responses have been securely recorded in the examination database.</p>
+            </div>
+        </div>
+
+        <div class="p-6 space-y-5">
+            <div class="grid sm:grid-cols-2 gap-4 text-sm">
+                <div class="p-3.5 rounded-lg bg-[#F8FAFC] border border-slate-200">
+                    <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Examination</div>
+                    <div class="font-semibold text-navy-900 mt-0.5">{{ receipt.examination_title }}</div>
+                </div>
+                <div class="p-3.5 rounded-lg bg-[#F8FAFC] border border-slate-200">
+                    <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Completion Status</div>
+                    <div class="font-semibold text-emerald-700 mt-0.5">{{ receipt.status_display }}</div>
+                </div>
+                <div class="p-3.5 rounded-lg bg-[#F8FAFC] border border-slate-200">
+                    <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Exam Track / Format</div>
+                    <div class="font-semibold text-slate-800 mt-0.5">{{ receipt.exam_type }} &bull; {{ receipt.test_category }}</div>
+                </div>
+                <div class="p-3.5 rounded-lg bg-[#F8FAFC] border border-slate-200">
+                    <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Submitted At</div>
+                    <div class="font-semibold font-mono text-xs text-slate-800 mt-1">{{ receipt.submitted_at|date:"d M Y, h:i A" }}</div>
+                </div>
+            </div>
+
+            <div class="border-t border-slate-200 pt-4">
+                <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-3">Attempt Summary</h2>
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
+                    <div class="p-3 rounded-lg border border-slate-200 bg-white">
+                        <div class="text-xs text-slate-500">Total Questions</div>
+                        <div class="text-lg font-bold font-mono text-navy-900">{{ receipt.counts.total_questions }}</div>
+                    </div>
+                    <div class="p-3 rounded-lg border border-slate-200 bg-white">
+                        <div class="text-xs text-slate-500">Answered</div>
+                        <div class="text-lg font-bold font-mono text-emerald-700">{{ receipt.counts.answered }}</div>
+                    </div>
+                    <div class="p-3 rounded-lg border border-slate-200 bg-white">
+                        <div class="text-xs text-slate-500">Answered &amp; Marked</div>
+                        <div class="text-lg font-bold font-mono text-violet-700">{{ receipt.counts.answered_and_marked }}</div>
+                    </div>
+                    <div class="p-3 rounded-lg border border-slate-200 bg-white">
+                        <div class="text-xs text-slate-500">Marked Only</div>
+                        <div class="text-lg font-bold font-mono text-violet-700">{{ receipt.counts.marked_for_review }}</div>
+                    </div>
+                    <div class="p-3 rounded-lg border border-slate-200 bg-white">
+                        <div class="text-xs text-slate-500">Not Answered</div>
+                        <div class="text-lg font-bold font-mono text-red-600">{{ receipt.counts.not_answered }}</div>
+                    </div>
+                    <div class="p-3 rounded-lg border border-slate-200 bg-white">
+                        <div class="text-xs text-slate-500">Not Visited</div>
+                        <div class="text-lg font-bold font-mono text-slate-600">{{ receipt.counts.not_visited }}</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="p-3.5 rounded-lg bg-[#F8FAFC] border border-slate-200 text-xs text-slate-600">
+                Evaluation and performance analytics are processed centrally and reviewed exclusively by authorized administrators.
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
+                <a href="{% url 'students:history' %}" class="text-sm font-semibold text-blue-600 hover:underline">View Examination History</a>
+                <a href="{% url 'students:dashboard' %}" class="btn-primary btn-press px-5 py-2.5 text-sm">
+                    Return to Dashboard
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

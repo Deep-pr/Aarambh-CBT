@@ -1,0 +1,140 @@
+{% extends 'layouts/portal_shell.html' %}
+{% block title %}Exam Pattern Builder | {{ exam.title }}{% endblock %}
+{% block page_heading %}Exam Pattern Builder &mdash; {{ exam.title }}{% endblock %}
+
+{% block header_actions %}
+    <a href="{% url 'administrators:exam_edit' exam.id %}" class="btn-secondary px-3.5 py-2 text-xs">Edit Settings</a>
+    <form action="{% url 'administrators:exam_toggle_publish' exam.id %}" method="post">
+        {% csrf_token %}
+        <button type="submit" class="btn-press px-4 py-2 rounded-lg {% if exam.status == 'PUBLISHED' %}bg-amber-600 hover:bg-amber-500{% else %}bg-emerald-600 hover:bg-emerald-700{% endif %} text-white text-xs font-semibold">
+            {% if exam.status == 'PUBLISHED' %}Unpublish Exam{% else %}Publish Exam{% endif %}
+        </button>
+    </form>
+{% endblock %}
+
+{% block portal_content %}
+<div class="space-y-6 animate-fade-up">
+    <div class="saas-card p-5 flex flex-wrap items-center justify-between gap-4">
+        <div>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 font-mono">{{ exam.code }} &bull; {{ exam.get_exam_type_display }}</span>
+            <h2 class="font-display text-xl font-bold text-navy-900 mt-0.5">{{ exam.title }}</h2>
+            <p class="text-xs sm:text-sm text-slate-600 mt-1">
+                Duration: <strong class="font-mono">{{ exam.duration_minutes }} min</strong> &bull;
+                Questions: <strong class="font-mono">{{ exam.total_questions }}</strong> &bull;
+                Total Marks: <strong class="font-mono">{{ exam.total_marks }}</strong> &bull;
+                Status: <strong>{{ exam.get_status_display }}</strong>
+            </p>
+        </div>
+    </div>
+
+    <div class="grid lg:grid-cols-12 gap-6">
+        <!-- Left: Add Section + Current Sections & Questions -->
+        <div class="lg:col-span-7 space-y-6">
+            <form method="post" class="saas-card p-5 space-y-4">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="add_section">
+                <h2 class="font-display text-sm font-bold text-navy-900">Add Examination Section &amp; Marking Rule</h2>
+                <div class="grid sm:grid-cols-3 gap-3">
+                    <div><label class="block text-xs font-semibold text-slate-600 mb-1">Section Name</label>{{ section_form.name }}</div>
+                    <div><label class="block text-xs font-semibold text-slate-600 mb-1">Subject</label>{{ section_form.subject }}</div>
+                    <div><label class="block text-xs font-semibold text-slate-600 mb-1">Order</label>{{ section_form.display_order }}</div>
+                </div>
+                <div class="grid sm:grid-cols-4 gap-3 items-end">
+                    <div><label class="block text-xs font-semibold text-slate-600 mb-1">+ Marks</label>{{ section_form.positive_marks }}</div>
+                    <div><label class="block text-xs font-semibold text-slate-600 mb-1">- Marks</label>{{ section_form.negative_marks }}</div>
+                    <div><label class="block text-xs font-semibold text-slate-600 mb-1">Max Attemptable</label>{{ section_form.max_attemptable_questions }}</div>
+                    <label class="flex items-center gap-2 text-xs text-slate-700 pb-2">{{ section_form.partial_marking }} Partial Marks</label>
+                </div>
+                <button type="submit" class="btn-primary px-4 py-2 text-xs">+ Add Section</button>
+            </form>
+
+            {% for sec in sections %}
+                <div class="saas-card overflow-hidden">
+                    <div class="px-5 py-3.5 bg-[#F8FAFC] border-b border-slate-200 flex items-center justify-between">
+                        <div>
+                            <h3 class="font-display font-bold text-sm text-navy-900">{{ sec.name }} ({{ sec.subject.name }})</h3>
+                            <div class="text-xs text-slate-500 font-mono">
+                                +{{ sec.positive_marks }} / -{{ sec.negative_marks }}
+                                {% if sec.partial_marking %}&bull; Partial Marking{% endif %}
+                                {% if sec.max_attemptable_questions %}&bull; Max {{ sec.max_attemptable_questions }} attemptable{% endif %}
+                            </div>
+                        </div>
+                        <span class="text-xs font-mono font-semibold text-slate-600">{{ sec.section_questions.count }} Qs</span>
+                    </div>
+                    <div class="divide-y divide-slate-100">
+                        {% for eq in sec.section_questions.all %}
+                            <div class="px-5 py-3 flex items-start justify-between gap-3 text-xs">
+                                <div>
+                                    <span class="font-bold font-mono text-navy-900 mr-1.5">Q{{ eq.question_number }}.</span>
+                                    <span class="text-slate-700">{{ eq.question.statement|truncatechars:140 }}</span>
+                                    <span class="ml-2 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{{ eq.question.get_question_type_display }}</span>
+                                </div>
+                                <form method="post" class="shrink-0">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="remove_question">
+                                    <input type="hidden" name="exam_question_id" value="{{ eq.id }}">
+                                    <button type="submit" class="text-red-600 font-semibold hover:underline">Remove</button>
+                                </form>
+                            </div>
+                        {% empty %}
+                            <div class="p-4 text-xs text-slate-500">No questions assigned to this section yet.</div>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% empty %}
+                <div class="saas-card p-6 text-center text-sm text-slate-500">
+                    Add at least one section above to begin assigning approved questions.
+                </div>
+            {% endfor %}
+        </div>
+
+        <!-- Right: Assign Approved Questions -->
+        <div class="lg:col-span-5 space-y-3">
+            <form method="get" class="saas-card p-3 flex gap-2">
+                <input type="text" name="q" value="{{ q_search }}" placeholder="Search statement or chapter..." class="platform-input flex-1">
+                <button type="submit" class="btn-primary px-3.5 py-2 text-xs">Search</button>
+            </form>
+            <form method="post" class="saas-card p-5 space-y-4 sticky top-20">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="add_questions">
+                <h2 class="font-display text-sm font-bold text-navy-900">Assign Approved Questions to Section</h2>
+
+                {% if sections %}
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Target Section</label>
+                        <select name="section_id" required class="platform-input">
+                            {% for sec in sections %}
+                                <option value="{{ sec.id }}">{{ sec.name }} ({{ sec.subject.name }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="max-h-96 overflow-y-auto border border-slate-200 rounded-lg divide-y divide-slate-100">
+                        {% for q in available_questions %}
+                            <label class="flex items-start gap-2.5 p-3 hover:bg-slate-50 cursor-pointer text-xs">
+                                <input type="checkbox" name="question_ids" value="{{ q.id }}" class="mt-0.5 h-4 w-4 rounded border-slate-300 text-navy-900">
+                                <div>
+                                    <div class="font-semibold text-navy-900">{{ q.subject.code }} &bull; {{ q.chapter.name }} &bull; {{ q.get_question_type_display }}</div>
+                                    <div class="text-slate-600 mt-0.5">{{ q.statement|truncatechars:110 }}</div>
+                                </div>
+                            </label>
+                        {% empty %}
+                            <div class="p-4 text-xs text-slate-500">No unassigned approved questions available.</div>
+                        {% endfor %}
+                    </div>
+
+                    <button type="submit" class="btn-primary w-full py-2.5 text-xs">
+                        Add Selected Questions
+                    </button>
+                {% else %}
+                    <p class="text-xs text-slate-500">Create a section first to assign questions.</p>
+                {% endif %}
+            </form>
+            {% include 'includes/pagination.html' %}
+        </div>
+    </div>
+</div>
+<script>
+    document.querySelectorAll('form input:not([type="checkbox"]):not([type="hidden"]), form select').forEach(el => el.classList.add('platform-input'));
+</script>
+{% endblock %}

@@ -1,0 +1,24 @@
+Hello {{ user.get_full_name|default:user.username }},
+
+Welcome to Aarambh CBT (JEE Main, JEE Advanced & NEET UG Mock Examination Portal).
+
+Please confirm your email address ({{ user.email }}) to activate your candidate account:
+
+{{ verify_url }}
+{% if mobile_verify_url %}
+If verifying from a phone on the same Wi-Fi network, use:
+{{ mobile_verify_url }}
+{% endif %}
+
+Account Summary:
+- Candidate: {{ user.get_full_name|default:user.username }}
+- Username: {{ user.username }}
+- Registered Email: {{ user.email }}
+- Link Validity: {{ expiry_hours }} hours (single-use)
+
+Note: If you verify using your phone, your open browser window on your computer will automatically redirect to your dashboard.
+
+If you did not create this account, you can safely ignore this email.
+
+Regards,
+Aarambh CBT Examination Team

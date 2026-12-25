@@ -1,0 +1,241 @@
+<div id="avatar-upload-widget"
+     data-upload-url="{{ photo_upload_url|default:'' }}"
+     class="rounded-2xl bg-slate-50/90 border border-slate-200 p-4 sm:p-5 space-y-4">
+    <!-- Instagram-style "Change profile photo" horizontal header row -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex items-center gap-4 min-w-0">
+            <div class="ig-story-ring shrink-0">
+                <div id="avatar-preview-box" class="w-16 h-16 sm:w-18 sm:h-18 rounded-full overflow-hidden ring-2 ring-white bg-gradient-to-br {{ user.avatar_gradient_class }} flex items-center justify-center text-white font-extrabold text-lg">
+                    {% if user.avatar %}
+                        <img id="avatar-preview-img" src="{{ user.avatar.url }}" alt="Avatar" class="w-full h-full object-cover">
+                        <span id="avatar-preview-initials" class="hidden">{{ user.initials }}</span>
+                    {% else %}
+                        <img id="avatar-preview-img" src="" alt="Avatar" class="hidden w-full h-full object-cover">
+                        <span id="avatar-preview-initials">{{ user.initials }}</span>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="min-w-0">
+                <div class="text-sm font-bold text-navy-900 truncate">@{{ user.username }}</div>
+                <div class="text-xs text-slate-500 truncate">{{ user.get_full_name|default:user.email }}</div>
+                <div class="text-[11px] text-slate-400 mt-0.5">PNG, JPG, WEBP or GIF &bull; Up to 2 MB</div>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <label for="id_avatar_input" class="btn-press cursor-pointer px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold shadow-sm transition-colors">
+                Change photo
+            </label>
+            <input id="id_avatar_input" type="file" name="avatar" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden">
+            <button id="btn-remove-avatar-instant" type="button"
+                    class="{% if not user.avatar %}hidden {% endif %}px-3.5 py-2 rounded-xl bg-white border border-red-200 hover:bg-red-50 text-xs font-semibold text-red-600 transition-colors">
+                Remove
+            </button>
+            <input id="id_remove_avatar_flag" type="checkbox" name="remove_avatar" value="1" class="hidden">
+        </div>
+    </div>
+
+    <!-- Subtle drag & drop bar + instant status -->
+    <div id="avatar-dropzone"
+         class="rounded-xl border border-dashed border-slate-300 bg-white/80 hover:border-sky-500 hover:bg-sky-50/40 transition-colors px-4 py-2.5 cursor-pointer flex items-center justify-between gap-2">
+        <span class="text-[11px] text-slate-500">Drag &amp; drop a new profile picture here or click anywhere in this box</span>
+        <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+    </div>
+    <div id="avatar-upload-status" class="hidden text-[11px] font-medium px-3 py-2 rounded-xl"></div>
+
+    <!-- Monogram Ring / Theme Picker -->
+    <div class="pt-1 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
+        <span class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Fallback Monogram Color</span>
+        <div class="flex flex-wrap gap-2">
+            {% for code, label in avatar_themes %}
+                <label class="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-medium transition-all
+                    {% if user.avatar_theme == code %}border-navy-900 bg-white text-navy-900 shadow-sm{% else %}border-slate-200 bg-white/70 text-slate-600 hover:border-slate-300{% endif %}">
+                    <input type="radio" name="avatar_theme" value="{{ code }}" {% if user.avatar_theme == code %}checked{% endif %} class="sr-only avatar-theme-radio">
+                    <span class="w-3 h-3 rounded-full inline-block
+                        {% if code == 'navy' %}bg-navy-900
+                        {% elif code == 'indigo' %}bg-indigo-600
+                        {% elif code == 'emerald' %}bg-emerald-600
+                        {% elif code == 'amber' %}bg-amber-500
+                        {% elif code == 'rose' %}bg-rose-600
+                        {% else %}bg-slate-700{% endif %}"></span>
+                    <span>{{ label }}</span>
+                </label>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+<script>
+(function () {
+    const widget = document.getElementById('avatar-upload-widget');
+    const uploadUrl = widget?.getAttribute('data-upload-url') || '';
+    const dropzone = document.getElementById('avatar-dropzone');
+    const fileInput = document.getElementById('id_avatar_input');
+    const removeBtn = document.getElementById('btn-remove-avatar-instant');
+    const removeFlag = document.getElementById('id_remove_avatar_flag');
+    const statusEl = document.getElementById('avatar-upload-status');
+    const boxEl = document.getElementById('avatar-preview-box');
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
+    const themeClasses = {
+        navy: ['from-navy-900', 'to-navy-700'],
+        indigo: ['from-indigo-700', 'to-blue-600'],
+        emerald: ['from-emerald-700', 'to-teal-600'],
+        amber: ['from-amber-600', 'to-orange-500'],
+        rose: ['from-rose-700', 'to-pink-600'],
+        slate: ['from-slate-800', 'to-slate-600']
+    };
+
+    function showStatus(msg, type) {
+        if (!statusEl) return;
+        statusEl.textContent = msg;
+        statusEl.className = 'text-[11px] font-medium px-3 py-2 rounded-xl ' + (
+            type === 'error'
+                ? 'bg-red-50 text-red-700 border border-red-200'
+                : type === 'loading'
+                    ? 'bg-blue-50 text-blue-800 border border-blue-200'
+                    : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+        );
+        statusEl.classList.remove('hidden');
+    }
+
+    window.syncPlatformAvatars = function (avatarUrl, initials) {
+        const pairs = [
+            ['avatar-preview-img', 'avatar-preview-initials'],
+            ['hero-avatar-img', 'hero-avatar-initials'],
+            ['sidebar-avatar-img', 'sidebar-avatar-initials'],
+            ['topbar-avatar-img', 'topbar-avatar-initials'],
+        ];
+        pairs.forEach(([imgId, initId]) => {
+            const img = document.getElementById(imgId);
+            const init = document.getElementById(initId);
+            if (!img || !init) return;
+            if (avatarUrl) {
+                img.src = avatarUrl;
+                img.classList.remove('hidden');
+                init.classList.add('hidden');
+            } else {
+                img.src = '';
+                img.classList.add('hidden');
+                if (initials) init.textContent = initials;
+                init.classList.remove('hidden');
+            }
+        });
+        if (removeBtn) {
+            removeBtn.classList.toggle('hidden', !avatarUrl);
+        }
+    };
+
+    async function handleSelectedFile(file) {
+        if (!file) return;
+        if (file.size > 2 * 1024 * 1024) {
+            showStatus('Photo exceeds 2 MB limit. Please choose a smaller image.', 'error');
+            return;
+        }
+        if (!file.type.startsWith('image/')) {
+            showStatus('Please choose a valid PNG, JPG, WEBP, or GIF image.', 'error');
+            return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            window.syncPlatformAvatars(ev.target.result, '');
+        };
+        reader.readAsDataURL(file);
+        if (removeFlag) removeFlag.checked = false;
+
+        if (!uploadUrl) {
+            showStatus(`Ready to save: ${file.name}. Click Save below to apply.`, 'success');
+            return;
+        }
+
+        showStatus(`Uploading ${file.name}...`, 'loading');
+        const fd = new FormData();
+        fd.append('avatar', file);
+        try {
+            const resp = await fetch(uploadUrl, {
+                method: 'POST',
+                headers: { 'X-CSRFToken': csrfToken },
+                body: fd,
+            });
+            const data = await resp.json();
+            if (!resp.ok || !data.ok) {
+                showStatus((data.errors && data.errors.join(' ')) || 'Upload failed.', 'error');
+                return;
+            }
+            window.syncPlatformAvatars(data.avatar_url, data.initials);
+            showStatus(data.message || 'Profile photo uploaded and saved.', 'success');
+        } catch (err) {
+            showStatus('Network error while uploading photo. Click Save Profile Changes to retry.', 'error');
+        }
+    }
+
+    dropzone?.addEventListener('click', (e) => {
+        if (e.target.closest('button') || e.target.closest('label')) return;
+        fileInput?.click();
+    });
+
+    dropzone?.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropzone.classList.add('border-sky-600', 'bg-sky-50/70');
+    });
+    dropzone?.addEventListener('dragleave', () => {
+        dropzone.classList.remove('border-sky-600', 'bg-sky-50/70');
+    });
+    dropzone?.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('border-sky-600', 'bg-sky-50/70');
+        const file = e.dataTransfer?.files?.[0];
+        if (file) handleSelectedFile(file);
+    });
+
+    fileInput?.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (file) handleSelectedFile(file);
+    });
+
+    removeBtn?.addEventListener('click', async () => {
+        if (!uploadUrl) {
+            if (removeFlag) removeFlag.checked = true;
+            window.syncPlatformAvatars('', '{{ user.initials|escapejs }}');
+            showStatus('Photo marked for removal. Click Save below to apply.', 'success');
+            return;
+        }
+        showStatus('Removing photo...', 'loading');
+        const fd = new FormData();
+        fd.append('remove_avatar', '1');
+        try {
+            const resp = await fetch(uploadUrl, {
+                method: 'POST',
+                headers: { 'X-CSRFToken': csrfToken },
+                body: fd,
+            });
+            const data = await resp.json();
+            if (!resp.ok || !data.ok) {
+                showStatus((data.errors && data.errors.join(' ')) || 'Could not remove photo.', 'error');
+                return;
+            }
+            if (fileInput) fileInput.value = '';
+            window.syncPlatformAvatars('', data.initials);
+            showStatus(data.message || 'Profile photo removed.', 'success');
+        } catch (err) {
+            showStatus('Network error while removing photo.', 'error');
+        }
+    });
+
+    document.querySelectorAll('.avatar-theme-radio').forEach((radio) => {
+        radio.addEventListener('change', () => {
+            if (!boxEl) return;
+            Object.values(themeClasses).flat().forEach((cls) => boxEl.classList.remove(cls));
+            (themeClasses[radio.value] || themeClasses.navy).forEach((cls) => boxEl.classList.add(cls));
+            document.querySelectorAll('.avatar-theme-radio').forEach((r) => {
+                const lbl = r.closest('label');
+                if (!lbl) return;
+                lbl.classList.toggle('border-navy-900', r.checked);
+                lbl.classList.toggle('bg-white', r.checked);
+                lbl.classList.toggle('text-navy-900', r.checked);
+                lbl.classList.toggle('shadow-sm', r.checked);
+            });
+        });
+    });
+})();
+</script>

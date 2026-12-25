@@ -1,0 +1,206 @@
+{% extends 'base.html' %}
+{% block title %}Candidate Registration | Aarambh CBT{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto px-4 sm:px-6 py-10">
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden grid lg:grid-cols-12 animate-fade-up">
+        <!-- Left Context Column -->
+        <div class="lg:col-span-4 bg-navy-900 text-white p-7 flex flex-col justify-between gap-6 border-b lg:border-b-0 lg:border-r border-navy-950">
+            <div class="space-y-4">
+                <div class="flex items-center gap-2.5">
+                    {% include 'includes/brand_logo.html' with size_class='w-9 h-9' uid='reg' %}
+                    <div>
+                        <div class="font-display font-bold text-sm">Aarambh CBT</div>
+                        <div class="text-[11px] text-slate-300">Candidate Onboarding</div>
+                    </div>
+                </div>
+                <h1 class="font-display text-xl font-bold leading-snug">Create Your Candidate Profile</h1>
+                <p class="text-xs text-slate-300 leading-relaxed">
+                    Register once to unlock daily JEE Main, JEE Advanced, and NEET UG full-length mocks, subject tests, and weekly chapter drills.
+                </p>
+            </div>
+
+            <div class="space-y-3 text-xs text-slate-200 border-t border-white/10 pt-5">
+                <div class="font-semibold text-white">Registration Steps</div>
+                <div class="flex items-center gap-2.5">
+                    <span class="w-5 h-5 rounded-full bg-blue-600 text-white text-[11px] font-bold flex items-center justify-center shrink-0">1</span>
+                    <span>Enter identity &amp; target exam</span>
+                </div>
+                <div class="flex items-center gap-2.5">
+                    <span class="w-5 h-5 rounded-full bg-white/15 text-white text-[11px] font-bold flex items-center justify-center shrink-0">2</span>
+                    <span>Verify your email address</span>
+                </div>
+                <div class="flex items-center gap-2.5">
+                    <span class="w-5 h-5 rounded-full bg-white/15 text-white text-[11px] font-bold flex items-center justify-center shrink-0">3</span>
+                    <span>Attempt timed CBT mocks</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Registration Form -->
+        <div class="lg:col-span-8 p-6 sm:p-8">
+            <form method="post" class="space-y-6" id="register-form">
+                {% csrf_token %}
+                {% if form.errors %}
+                    <div class="p-3.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 space-y-1">
+                        {% for field, errs in form.errors.items %}
+                            <div><strong>{{ field|title }}:</strong> {{ errs|striptags }}</div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+
+                <!-- Section 1: Identity -->
+                <div class="space-y-4">
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">1. Account Identity</div>
+                    <div class="grid sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">First Name *</label>
+                            <input type="text" name="first_name" value="{{ form.first_name.value|default:'' }}" required class="platform-input" placeholder="e.g. Aarav">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Last Name *</label>
+                            <input type="text" name="last_name" value="{{ form.last_name.value|default:'' }}" required class="platform-input" placeholder="e.g. Sharma">
+                        </div>
+                    </div>
+                    <div class="grid sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Username *</label>
+                            <input type="text" name="username" value="{{ form.username.value|default:'' }}" required autocomplete="username" class="platform-input" placeholder="Choose a unique username">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Email Address *</label>
+                            <input type="email" name="email" value="{{ form.email.value|default:'' }}" required autocomplete="email" class="platform-input" placeholder="you@example.com">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 2: Academic Details -->
+                <div class="space-y-4 pt-4 border-t border-slate-100">
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">2. Examination Track &amp; Location</div>
+                    <div class="grid sm:grid-cols-3 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Target Exam</label>
+                            {{ form.target_exam }}
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Target Year</label>
+                            <input type="number" name="target_year" value="{{ form.target_year.value|default:2027 }}" min="2026" max="2032" class="platform-input">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Phone</label>
+                            <input type="text" name="phone" value="{{ form.phone.value|default:'' }}" class="platform-input" placeholder="10-digit mobile">
+                        </div>
+                    </div>
+
+                    <div class="grid sm:grid-cols-3 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">School / Institute</label>
+                            <input type="text" name="institution" value="{{ form.institution.value|default:'' }}" class="platform-input" placeholder="Optional">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">City</label>
+                            <input type="text" name="city" value="{{ form.city.value|default:'' }}" class="platform-input">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">State</label>
+                            <input type="text" name="state" value="{{ form.state.value|default:'' }}" class="platform-input">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 3: Security -->
+                <div class="space-y-4 pt-4 border-t border-slate-100">
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">3. Password Setup</div>
+                    <div class="grid sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Password *</label>
+                            <div class="relative">
+                                <input id="id_reg_pw1" type="password" name="password1" required autocomplete="new-password" class="platform-input pr-14" placeholder="Minimum 8 characters">
+                                <button type="button" data-pw-toggle="id_reg_pw1" class="absolute inset-y-0 right-0 px-3 text-xs font-semibold text-slate-500 hover:text-navy-900">Show</button>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Confirm Password *</label>
+                            <div class="relative">
+                                <input id="id_reg_pw2" type="password" name="password2" required autocomplete="new-password" class="platform-input pr-14" placeholder="Re-enter password">
+                                <button type="button" data-pw-toggle="id_reg_pw2" class="absolute inset-y-0 right-0 px-3 text-xs font-semibold text-slate-500 hover:text-navy-900">Show</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Password Strength Indicator -->
+                    <div class="space-y-1.5">
+                        <div class="flex items-center justify-between text-[11px]">
+                            <span class="text-slate-500">Password Strength: <strong id="pw-strength-label" class="text-slate-700">Enter password</strong></span>
+                            <span id="pw-match-label" class="text-slate-400"></span>
+                        </div>
+                        <div class="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                            <div id="pw-strength-bar" class="h-full w-0 bg-slate-300 transition-all duration-200 rounded-full"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pt-2 flex flex-wrap items-center justify-between gap-3">
+                    <span class="text-xs text-slate-500">Already registered? <a href="{% url 'accounts:login' %}" class="font-semibold text-blue-600 hover:underline">Sign In</a></span>
+                    <button type="submit" class="btn-primary btn-press px-6 py-2.5 text-sm shadow-sm">
+                        Create Candidate Account
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<script>
+(function () {
+    document.querySelectorAll('select').forEach(s => s.classList.add('platform-input'));
+
+    document.querySelectorAll('[data-pw-toggle]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const input = document.getElementById(btn.getAttribute('data-pw-toggle'));
+            if (!input) return;
+            const show = input.type === 'password';
+            input.type = show ? 'text' : 'password';
+            btn.textContent = show ? 'Hide' : 'Show';
+        });
+    });
+
+    const pw1 = document.getElementById('id_reg_pw1');
+    const pw2 = document.getElementById('id_reg_pw2');
+    const bar = document.getElementById('pw-strength-bar');
+    const label = document.getElementById('pw-strength-label');
+    const matchEl = document.getElementById('pw-match-label');
+
+    function updateStrength() {
+        const v = pw1?.value || '';
+        let score = 0;
+        if (v.length >= 8) score += 1;
+        if (/[A-Z]/.test(v) && /[a-z]/.test(v)) score += 1;
+        if (/\d/.test(v)) score += 1;
+        if (/[^A-Za-z0-9]/.test(v)) score += 1;
+
+        const states = [
+            { w: '0%', cls: 'bg-slate-300', txt: 'Enter password' },
+            { w: '25%', cls: 'bg-red-500', txt: 'Weak' },
+            { w: '50%', cls: 'bg-amber-500', txt: 'Fair' },
+            { w: '75%', cls: 'bg-blue-600', txt: 'Good' },
+            { w: '100%', cls: 'bg-emerald-600', txt: 'Strong' },
+        ];
+        const st = v ? states[Math.max(1, score)] : states[0];
+        if (bar) bar.className = `h-full transition-all duration-200 rounded-full ${st.cls}`;
+        if (bar) bar.style.width = st.w;
+        if (label) label.textContent = st.txt;
+
+        if (matchEl && pw2?.value) {
+            const matches = pw1.value === pw2.value;
+            matchEl.textContent = matches ? 'Passwords match' : 'Passwords do not match';
+            matchEl.className = matches ? 'text-emerald-700 font-semibold' : 'text-red-600 font-semibold';
+        } else if (matchEl) {
+            matchEl.textContent = '';
+        }
+    }
+
+    pw1?.addEventListener('input', updateStrength);
+    pw2?.addEventListener('input', updateStrength);
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,159 @@
+{% extends 'layouts/portal_shell.html' %}
+{% block title %}Pending AI Review | Admin Console{% endblock %}
+{% block page_heading %}AI Question Review Queue{% endblock %}
+
+{% block header_actions %}
+    <a href="{% url 'administrators:ai_generator' %}" class="btn-primary px-3.5 py-2 text-xs">
+        + Generate More
+    </a>
+{% endblock %}
+
+{% block portal_content %}
+<div class="space-y-6 animate-fade-up">
+    <div class="saas-card p-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h2 class="font-display text-sm font-bold text-navy-900">Pending Review Items ({{ total_pending_count|default:0 }})</h2>
+            <p class="text-xs text-slate-500 mt-0.5">
+                Inspect each question, verify the highlighted correct answer and explanation, and approve before adding to student examinations.
+            </p>
+        </div>
+        <a href="{% url 'administrators:daily_schedule' %}" class="text-xs font-semibold text-blue-600 hover:underline">
+            Daily AI Schedule Settings &rarr;
+        </a>
+    </div>
+
+    {% if pending_questions %}
+        <form id="bulk-ai-form" action="{% url 'administrators:ai_bulk_decision' %}" method="post"
+              class="saas-card p-3.5 flex flex-wrap items-center justify-between gap-3 bg-[#F8FAFC]">
+            {% csrf_token %}
+            <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input type="checkbox" id="ai-select-all" class="h-4 w-4 rounded border-slate-300 text-navy-900">
+                <span>Select All on Page</span>
+                <span id="ai-selected-count" class="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[11px] text-slate-600 font-mono">0 selected</span>
+            </label>
+            <div class="flex items-center gap-2">
+                <button type="submit" name="decision" value="approve"
+                        class="btn-press px-3.5 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
+                    Approve Selected
+                </button>
+                <button type="submit" name="decision" value="reject"
+                        class="btn-press px-3.5 py-1.5 rounded-md border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold">
+                    Reject Selected
+                </button>
+            </div>
+        </form>
+        <div class="space-y-4">
+            {% for q in pending_questions %}
+                <div class="saas-card border-amber-200 p-6 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                        <div class="flex flex-wrap items-center gap-2 text-xs">
+                            <input type="checkbox" name="question_ids" value="{{ q.id }}" form="bulk-ai-form"
+                                   class="ai-bulk-cb h-4 w-4 rounded border-slate-300 text-navy-900">
+                            <span class="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 font-semibold">Pending Review</span>
+                            <span class="font-semibold text-navy-900 font-mono">#{{ q.id }}</span>
+                            <span class="font-semibold text-navy-900">{{ q.subject.name }} &bull; {{ q.chapter.name }}</span>
+                            <span class="text-slate-500">{{ q.get_exam_type_display }} &bull; {{ q.get_question_type_display }} &bull; {{ q.get_difficulty_display }}</span>
+                        </div>
+                        <span class="text-xs font-mono text-slate-500">+{{ q.positive_marks }} / -{{ q.negative_marks }}</span>
+                    </div>
+
+                    {% if q.comprehension_passage %}
+                        <div class="p-3.5 rounded-lg bg-[#F8FAFC] border border-slate-200 text-sm text-slate-800 whitespace-pre-line">
+                            {{ q.comprehension_passage }}
+                        </div>
+                    {% endif %}
+
+                    <div class="text-sm text-slate-900 leading-relaxed">{{ q.statement|linebreaksbr }}</div>
+
+                    {% if q.diagram_svg %}
+                        <div class="p-3 rounded-lg bg-[#F8FAFC] border border-slate-200 inline-block max-w-md">
+                            {{ q.diagram_svg|safe }}
+                        </div>
+                    {% endif %}
+
+                    {% if q.match_columns_json.column_a %}
+                        <div class="grid sm:grid-cols-2 gap-3 p-3 rounded-lg bg-[#F8FAFC] border border-slate-200 text-xs">
+                            <div>
+                                <strong>Column I</strong>
+                                {% for item in q.match_columns_json.column_a %}<div>{{ item }}</div>{% endfor %}
+                            </div>
+                            <div>
+                                <strong>Column II</strong>
+                                {% for item in q.match_columns_json.column_b %}<div>{{ item }}</div>{% endfor %}
+                            </div>
+                        </div>
+                    {% endif %}
+
+                    {% if q.options.all %}
+                        <div class="grid sm:grid-cols-2 gap-2.5 text-xs">
+                            {% for opt in q.options.all %}
+                                <div class="p-3 rounded-lg border flex items-start justify-between gap-2
+                                    {% if opt.is_correct %}bg-emerald-50 border-emerald-300 font-semibold text-emerald-950
+                                    {% else %}bg-[#F8FAFC] border-slate-200 text-slate-700{% endif %}">
+                                    <span>({{ opt.label }}) {{ opt.text }}</span>
+                                    {% if opt.is_correct %}
+                                        <span class="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold shrink-0">Correct</span>
+                                    {% endif %}
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <div class="inline-flex items-center gap-2 text-xs bg-emerald-50 text-emerald-950 border border-emerald-300 rounded-lg px-3.5 py-2 font-semibold">
+                            <span>Correct Answer:</span>
+                            <span class="font-mono text-sm">{{ q.correct_answer.value }}</span>
+                            {% if q.correct_answer.tolerance %}
+                                <span class="text-emerald-700 font-normal">(Tolerance &plusmn;{{ q.correct_answer.tolerance }})</span>
+                            {% endif %}
+                        </div>
+                    {% endif %}
+
+                    <div class="p-3.5 rounded-lg bg-blue-50/60 border border-blue-200 text-xs text-slate-800 leading-relaxed">
+                        <strong class="text-navy-900">Explanation:</strong> {{ q.explanation }}
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-end gap-2 pt-2">
+                        <a href="{% url 'administrators:question_edit' q.id %}" class="btn-secondary px-3.5 py-2 text-xs">
+                            Edit Before Approving
+                        </a>
+                        <form action="{% url 'administrators:question_decision' q.id %}" method="post" class="inline">
+                            {% csrf_token %}
+                            <input type="hidden" name="decision" value="reject">
+                            <button type="submit" class="btn-press px-3.5 py-2 rounded-lg border border-red-200 bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100">
+                                Reject
+                            </button>
+                        </form>
+                        <form action="{% url 'administrators:question_decision' q.id %}" method="post" class="inline">
+                            {% csrf_token %}
+                            <input type="hidden" name="decision" value="approve">
+                            <button type="submit" class="btn-press px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
+                                Approve &amp; Publish to Bank
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+        {% include 'includes/pagination.html' %}
+        <script>
+        (function () {
+            const cbs = document.querySelectorAll('.ai-bulk-cb');
+            const selectAll = document.getElementById('ai-select-all');
+            const countEl = document.getElementById('ai-selected-count');
+            function syncCount() {
+                const n = Array.from(cbs).filter((cb) => cb.checked).length;
+                if (countEl) countEl.textContent = `${n} selected`;
+            }
+            selectAll?.addEventListener('change', (e) => {
+                cbs.forEach((cb) => { cb.checked = e.target.checked; });
+                syncCount();
+            });
+            cbs.forEach((cb) => cb.addEventListener('change', syncCount));
+        })();
+        </script>
+    {% else %}
+        <div class="saas-card p-10 text-center text-sm text-slate-500">
+            All AI-generated questions have been reviewed. No pending items remain.
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

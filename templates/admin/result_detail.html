@@ -1,0 +1,115 @@
+{% extends 'layouts/portal_shell.html' %}
+{% block title %}Detailed Attempt Report | Admin Console{% endblock %}
+{% block page_heading %}Candidate Evaluation Report{% endblock %}
+
+{% block header_actions %}
+    <button type="button" onclick="window.print()" class="btn-primary px-3.5 py-2 text-xs">
+        Print / Save PDF
+    </button>
+    <a href="{% url 'administrators:results_list' %}" class="btn-secondary px-3.5 py-2 text-xs">
+        &larr; All Results
+    </a>
+{% endblock %}
+
+{% block portal_content %}
+<div class="space-y-6 animate-fade-up">
+    <div class="saas-card p-6 flex flex-wrap items-center justify-between gap-4">
+        <div>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Confidential Administrator Evaluation Report</span>
+            <h2 class="font-display text-xl sm:text-2xl font-bold text-navy-900 mt-0.5">{{ result.student.get_full_name|default:result.student.username }} &mdash; {{ result.examination.title }}</h2>
+            <p class="text-xs sm:text-sm text-slate-600 mt-1">
+                Roll No: <span class="font-mono">{{ result.student.student_profile.roll_number|default:"—" }}</span> &bull; Submitted: {{ result.attempt.submitted_at|date:"d M Y, h:i A" }}
+                &bull; Tab Switches: <strong class="{% if result.attempt.tab_switch_count > 0 %}text-amber-600{% else %}text-emerald-700{% endif %}">{{ result.attempt.tab_switch_count }}</strong>
+            </p>
+        </div>
+        <div class="text-right space-y-2.5">
+            <div>
+                <div class="text-xs text-slate-500">Final Score</div>
+                <div class="text-3xl font-extrabold font-mono text-navy-900">{{ result.total_marks }} <span class="text-base font-normal text-slate-400">/ {{ result.max_marks }}</span></div>
+                <div class="text-xs font-semibold text-emerald-700 mt-0.5 font-mono">Accuracy: {{ result.accuracy_percentage }}%</div>
+            </div>
+            <div class="no-print flex flex-wrap justify-end gap-2">
+                <form action="{% url 'administrators:exam_toggle_solutions' result.examination.id %}" method="post">
+                    {% csrf_token %}
+                    <button type="submit" class="px-3.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors
+                        {% if result.examination.show_solutions_to_students %}border-blue-300 bg-blue-50 text-navy-900 hover:bg-blue-100
+                        {% else %}border-slate-300 bg-white text-slate-700 hover:bg-slate-50{% endif %}">
+                        {% if result.examination.show_solutions_to_students %}Mistakes &amp; Solutions: Shown{% else %}Show Mistakes &amp; Solutions{% endif %}
+                    </button>
+                </form>
+                <form action="{% url 'administrators:result_toggle_release' result.id %}" method="post">
+                    {% csrf_token %}
+                    <button type="submit" class="btn-press px-4 py-1.5 rounded-lg text-xs font-semibold
+                        {% if result.is_visible_to_student %}bg-amber-600 hover:bg-amber-500 text-white
+                        {% else %}bg-emerald-600 hover:bg-emerald-700 text-white{% endif %}">
+                        {% if result.is_visible_to_student %}Hide Result from Student{% else %}Allow Student to See Result{% endif %}
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Subject-Wise Breakdown -->
+    <div class="grid sm:grid-cols-3 gap-4">
+        {% for sub, stats in result.subject_wise_marks.items %}
+            <div class="saas-card p-5">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">{{ sub }}</div>
+                <div class="text-2xl font-bold font-mono text-navy-900 mt-1">{{ stats.obtained }} / {{ stats.max }}</div>
+                <div class="text-xs text-slate-600 mt-2">
+                    Correct: <strong class="text-emerald-700">{{ stats.correct }}</strong> &bull;
+                    Wrong: <strong class="text-red-600">{{ stats.incorrect }}</strong> &bull;
+                    Unattempted: <strong>{{ stats.unattempted }}</strong>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+
+    <!-- Question-Wise Marks & Answer Comparison -->
+    <div class="saas-card overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+            <h2 class="font-display text-base font-bold text-navy-900">Question-Wise Evaluation</h2>
+            <a href="{% url 'administrators:results_list' %}" class="text-xs font-semibold text-blue-600 hover:underline">&larr; Back to All Results</a>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left table-pro">
+                <thead>
+                    <tr>
+                        <th class="px-5 py-3">Q#</th>
+                        <th class="px-5 py-3">Subject</th>
+                        <th class="px-5 py-3">Question</th>
+                        <th class="px-5 py-3">Student Response</th>
+                        <th class="px-5 py-3">Correct Answer</th>
+                        <th class="px-5 py-3">Time</th>
+                        <th class="px-5 py-3">Status</th>
+                        <th class="px-5 py-3 text-right">Marks</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200">
+                    {% for ev in evaluations %}
+                        <tr>
+                            <td class="px-5 py-3 font-bold font-mono text-navy-900">Q{{ ev.exam_question.question_number }}</td>
+                            <td class="px-5 py-3 text-slate-600">{{ ev.exam_question.section.subject.code }}</td>
+                            <td class="px-5 py-3 text-xs text-slate-700 max-w-md">{{ ev.exam_question.question.statement|truncatechars:120 }}</td>
+                            <td class="px-5 py-3 font-mono text-xs">{{ ev.student_response_summary }}</td>
+                            <td class="px-5 py-3 font-mono text-xs text-emerald-700 font-semibold">{{ ev.correct_answer_summary }}</td>
+                            <td class="px-5 py-3 font-mono text-xs text-slate-500">{{ ev.time_spent_seconds }}s</td>
+                            <td class="px-5 py-3">
+                                <span class="px-2 py-0.5 rounded-md text-xs font-semibold
+                                    {% if ev.status == 'CORRECT' %}bg-emerald-50 text-emerald-700
+                                    {% elif ev.status == 'INCORRECT' %}bg-red-50 text-red-700
+                                    {% elif ev.status == 'PARTIAL' %}bg-amber-50 text-amber-800
+                                    {% else %}bg-slate-100 text-slate-600{% endif %}">
+                                    {{ ev.get_status_display }}
+                                </span>
+                            </td>
+                            <td class="px-5 py-3 text-right font-bold font-mono {% if ev.marks_awarded > 0 %}text-emerald-700{% elif ev.marks_awarded < 0 %}text-red-600{% else %}text-slate-600{% endif %}">
+                                {{ ev.marks_awarded }}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

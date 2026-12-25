@@ -1,0 +1,406 @@
+import io
+import tempfile
+from datetime import timedelta
+from decimal import Decimal
+from PIL import Image
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import Client, TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+from accounts.models import StudentProfile, User
+from examinations.models import Examination, ExaminationAttempt, ExaminationQuestion, ExaminationSection
+from questions.models import Chapter, Question, QuestionOption, Subject
+from scoring.models import ExaminationResult
+
+
+@override_settings(AI_PROVIDER='mock')
+class AdminAndStudentTemplateSmokeTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username='smoke_admin',
+            email='smoke_admin@test.local',
+            password='Password123!',
+            role=User.Role.ADMIN,
+            is_staff=True,
+        )
+        self.student = User.objects.create_user(
+            username='smoke_student',
+            email='smoke_student@test.local',
+            password='Password123!',
+            role=User.Role.STUDENT,
+            is_email_verified=True,
+        )
+        StudentProfile.objects.create(user=self.student, target_year=2027)
+        self.physics = Subject.objects.create(name='Physics', code='PHY', display_order=1)
+        self.chapter = Chapter.objects.create(subject=self.physics, name='Optics')
+        self.q = Question.objects.create(
+            exam_type=Question.ExamType.JEE_MAIN,
+            subject=self.physics,
+            chapter=self.chapter,
+            question_type=Question.QuestionType.SINGLE_MCQ,
+            difficulty=Question.Difficulty.EASY,
+            statement='Speed of light in vacuum is approximately:',
+            correct_answer={'option': 'A'},
+            explanation='Standard constant.',
+            approval_status=Question.ApprovalStatus.APPROVED,
+            created_by=self.admin,
+        )
+        for idx, (lbl, txt, corr) in enumerate([
+            ('A', '$3\\times 10^8\\text{ m/s}$', True),
+            ('B', '$3\\times 10^6\\text{ m/s}$', False),
+            ('C', '$3\\times 10^5\\text{ m/s}$', False),
+            ('D', '$3\\times 10^{10}\\text{ m/s}$', False),
+        ], start=1):
+            QuestionOption.objects.create(question=self.q, label=lbl, text=txt, is_correct=corr, display_order=idx)
+
+        self.exam = Examination.objects.create(
+            title='Smoke Physics Exam',
+            code='SMOKE-01',
+            exam_type=Examination.ExamType.JEE_MAIN,
+            test_category=Examination.TestCategory.SUBJECT_WISE,
+            subject=self.physics,
+            duration_minutes=60,
+            status=Examination.Status.PUBLISHED,
+            created_by=self.admin,
+        )
+        self.sec = ExaminationSection.objects.create(
+            examination=self.exam, name='Physics Sec', subject=self.physics, display_order=1
+        )
+        ExaminationQuestion.objects.create(
+            examination=self.exam, section=self.sec, question=self.q, question_number=1
+        )
+        self.exam.recalculate_totals()
+
+    def test_public_and_student_pages_render_200(self):
+        c = Client()
+        for url in [
+            reverse('home'),
+            reverse('accounts:login'),
+            reverse('accounts:register'),
+            reverse('accounts:password_reset'),
+        ]:
+            self.assertEqual(c.get(url).status_code, 200)
+
+        c.force_login(self.student)
+        for url in [
+            reverse('students:dashboard'),
+            reverse('students:history'),
+            reverse('students:scoreboard'),
+            reverse('students:revision_hub'),
+            reverse('students:profile'),
+            reverse('examinations:instructions', args=[self.exam.id]),
+        ]:
+            self.assertEqual(c.get(url).status_code, 200)
+
+    def test_all_admin_pages_render_200(self):
+        c = Client()
+        c.force_login(self.admin)
+        admin_pages = [
+            reverse('administrators:dashboard'),
+            reverse('administrators:profile'),
+            reverse('administrators:students_list'),
+            reverse('administrators:student_detail', args=[self.student.id]),
+            reverse('administrators:syllabus'),
+            reverse('administrators:question_bank'),
+            reverse('administrators:question_create'),
+            reverse('administrators:question_edit', args=[self.q.id]),
+            reverse('administrators:ai_generator'),
+            reverse('administrators:daily_schedule'),
+            reverse('administrators:ai_pending_review'),
+            reverse('administrators:exam_list'),
+            reverse('administrators:exam_create'),
+            reverse('administrators:ai_exam_builder'),
+            reverse('administrators:exam_edit', args=[self.exam.id]),
+            reverse('administrators:exam_builder', args=[self.exam.id]),
+            reverse('administrators:results_list'),
+            reverse('administrators:leaderboard'),
+        ]
+        for url in admin_pages:
+            resp = c.get(url)
+            self.assertEqual(resp.status_code, 200, f'Admin page {url} returned {resp.status_code}')
+
+    def test_bulk_ai_approve_bulk_results_release_and_pagination(self):
+        c = Client()
+        c.force_login(self.admin)
+
+        p1 = Question.objects.create(
+            exam_type=Question.ExamType.JEE_MAIN,
+            subject=self.physics,
+            chapter=self.chapter,
+            question_type=Question.QuestionType.INTEGER,
+            difficulty=Question.Difficulty.EASY,
+            statement='Pending Q1 for bulk test',
+            correct_answer={'value': 5},
+            explanation='Ans 5',
+            approval_status=Question.ApprovalStatus.PENDING,
+            created_by=self.admin,
+        )
+        p2 = Question.objects.create(
+            exam_type=Question.ExamType.JEE_MAIN,
+            subject=self.physics,
+            chapter=self.chapter,
+            question_type=Question.QuestionType.INTEGER,
+            difficulty=Question.Difficulty.EASY,
+            statement='Pending Q2 for bulk test',
+            correct_answer={'value': 7},
+            explanation='Ans 7',
+            approval_status=Question.ApprovalStatus.PENDING,
+            created_by=self.admin,
+        )
+
+        resp_bulk_ai = c.post(reverse('administrators:ai_bulk_decision'), {
+            'question_ids': [p1.id, p2.id],
+            'decision': 'approve',
+        })
+        self.assertRedirects(resp_bulk_ai, reverse('administrators:ai_pending_review'))
+        p1.refresh_from_db()
+        p2.refresh_from_db()
+        self.assertEqual(p1.approval_status, Question.ApprovalStatus.APPROVED)
+        self.assertEqual(p2.approval_status, Question.ApprovalStatus.APPROVED)
+
+        attempt = ExaminationAttempt.objects.create(
+            student=self.student,
+            examination=self.exam,
+            expires_at=timezone.now() + timedelta(hours=1),
+            status=ExaminationAttempt.Status.SUBMITTED,
+        )
+        res = ExaminationResult.objects.create(
+            attempt=attempt,
+            student=self.student,
+            examination=self.exam,
+            total_marks=Decimal('4.00'),
+            max_marks=Decimal('4.00'),
+        )
+        self.assertFalse(res.is_released_to_student)
+
+        resp_bulk_res = c.post(reverse('administrators:results_bulk_release'), {
+            'result_ids': [res.id],
+            'bulk_action': 'release',
+        })
+        self.assertEqual(resp_bulk_res.status_code, 302)
+        res.refresh_from_db()
+        self.assertTrue(res.is_released_to_student)
+
+        # Pagination works cleanly
+        resp_page = c.get(reverse('administrators:question_bank') + '?page=2')
+        self.assertEqual(resp_page.status_code, 200)
+
+    def test_modern_student_and_admin_profile_updates_password_and_security(self):
+        # 1. Student cannot access Admin profile
+        c_stu = Client()
+        c_stu.force_login(self.student)
+        self.assertEqual(c_stu.get(reverse('administrators:profile')).status_code, 403)
+
+        # Create an UNRELEASED result to confirm Student Profile NEVER leaks unreleased scores
+        att = ExaminationAttempt.objects.create(
+            student=self.student,
+            examination=self.exam,
+            expires_at=timezone.now() + timedelta(hours=1),
+            status=ExaminationAttempt.Status.SUBMITTED,
+        )
+        ExaminationResult.objects.create(
+            attempt=att,
+            student=self.student,
+            examination=self.exam,
+            total_marks=Decimal('3.25'),
+            max_marks=Decimal('4.00'),
+            accuracy_percentage=Decimal('91.70'),
+            is_released_to_student=False,
+        )
+
+        # 2. Student updates profile + changes password cleanly
+        resp_stu_upd = c_stu.post(reverse('students:profile'), {
+            'form_action': 'update_profile',
+            'first_name': 'Aarav',
+            'last_name': 'Mehta',
+            'phone': '9988776655',
+            'bio': 'Aiming for IIT Bombay CSE',
+            'avatar_theme': 'emerald',
+            'target_exam': 'JEE_ADVANCED',
+            'target_year': 2027,
+            'daily_study_goal_minutes': 240,
+            'institution': 'Apex Science Academy',
+            'batch_name': 'Rankers Alpha',
+            'city': 'Kota',
+            'state': 'Rajasthan',
+        })
+        self.assertRedirects(resp_stu_upd, reverse('students:profile'))
+        self.student.refresh_from_db()
+        self.assertEqual(self.student.avatar_theme, 'emerald')
+        self.assertEqual(self.student.bio, 'Aiming for IIT Bombay CSE')
+        self.assertEqual(self.student.student_profile.batch_name, 'Rankers Alpha')
+        self.assertEqual(self.student.student_profile.daily_study_goal_minutes, 240)
+
+        profile_html = c_stu.get(reverse('students:profile')).content.decode('utf-8')
+        self.assertIn('Apex Science Academy', profile_html)
+        self.assertNotIn('3.25', profile_html)
+        self.assertNotIn('91.7', profile_html)
+
+        resp_stu_pw = c_stu.post(reverse('students:profile'), {
+            'form_action': 'change_password',
+            'old_password': 'Password123!',
+            'new_password1': 'UpdatedPass@2027',
+            'new_password2': 'UpdatedPass@2027',
+        })
+        self.assertEqual(resp_stu_pw.status_code, 302)
+        self.student.refresh_from_db()
+        self.assertTrue(self.student.check_password('UpdatedPass@2027'))
+
+        # 3. Admin updates self-profile + changes password cleanly
+        c_adm = Client()
+        c_adm.force_login(self.admin)
+        resp_adm_upd = c_adm.post(reverse('administrators:profile'), {
+            'form_action': 'update_profile',
+            'first_name': 'Vikram',
+            'last_name': 'Rao',
+            'phone': '9112233445',
+            'bio': 'National Test Governance Chair',
+            'avatar_theme': 'indigo',
+            'designation': 'Chief Exam Director',
+            'department': 'JEE & NEET Board',
+            'office_location': 'New Delhi HQ',
+            'default_exam_track': 'NEET',
+        })
+        self.assertRedirects(resp_adm_upd, reverse('administrators:profile'))
+        self.admin.refresh_from_db()
+        self.assertEqual(self.admin.avatar_theme, 'indigo')
+        self.assertEqual(self.admin.admin_profile.designation, 'Chief Exam Director')
+        self.assertEqual(self.admin.admin_profile.department, 'JEE & NEET Board')
+
+        adm_html = c_adm.get(reverse('administrators:profile')).content.decode('utf-8')
+        self.assertIn('Chief Exam Director', adm_html)
+        self.assertIn('UPDATE_ADMIN_PROFILE', adm_html)
+
+        resp_adm_pw = c_adm.post(reverse('administrators:profile'), {
+            'form_action': 'change_password',
+            'old_password': 'Password123!',
+            'new_password1': 'AdminUpdated@2027',
+            'new_password2': 'AdminUpdated@2027',
+        })
+        self.assertEqual(resp_adm_pw.status_code, 302)
+        self.admin.refresh_from_db()
+        self.assertTrue(self.admin.check_password('AdminUpdated@2027'))
+
+    def test_student_photo_upload_validation_and_removal(self):
+        c_stu = Client()
+        c_stu.force_login(self.student)
+
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with self.settings(MEDIA_ROOT=tmp_media):
+                # 1. Valid PNG image upload via instant endpoint
+                buf = io.BytesIO()
+                Image.new('RGB', (48, 48), color=(11, 31, 58)).save(buf, format='PNG')
+                buf.seek(0)
+                valid_png = SimpleUploadedFile('student_photo.png', buf.read(), content_type='image/png')
+
+                resp_ok = c_stu.post(reverse('students:api_photo_upload'), {'avatar': valid_png})
+                self.assertEqual(resp_ok.status_code, 200)
+                payload_ok = resp_ok.json()
+                self.assertTrue(payload_ok['ok'])
+                self.assertTrue(payload_ok['avatar_url'])
+                self.student.refresh_from_db()
+                self.assertTrue(bool(self.student.avatar.name))
+
+                # 2. Corrupt / spoofed non-image file is rejected cleanly
+                fake_img = SimpleUploadedFile('evil.png', b'not-really-an-image', content_type='image/png')
+                resp_bad = c_stu.post(reverse('students:api_photo_upload'), {'avatar': fake_img})
+                self.assertEqual(resp_bad.status_code, 400)
+                self.assertFalse(resp_bad.json()['ok'])
+
+                # 3. Oversized (> 2 MB) file is rejected cleanly
+                huge_file = SimpleUploadedFile('huge.png', b'0' * (2 * 1024 * 1024 + 64), content_type='image/png')
+                resp_big = c_stu.post(reverse('students:api_photo_upload'), {'avatar': huge_file})
+                self.assertEqual(resp_big.status_code, 400)
+                self.assertFalse(resp_big.json()['ok'])
+
+                # 4. Instant removal clears avatar cleanly
+                resp_rm = c_stu.post(reverse('students:api_photo_upload'), {'remove_avatar': '1'})
+                self.assertEqual(resp_rm.status_code, 200)
+                self.assertEqual(resp_rm.json()['avatar_url'], '')
+                self.student.refresh_from_db()
+                self.assertFalse(bool(self.student.avatar))
+
+    def test_student_rank_section_gating_and_photo_on_scoreboard(self):
+        c_stu = Client()
+        c_stu.force_login(self.student)
+        c_adm = Client()
+        c_adm.force_login(self.admin)
+
+        # Student cannot call admin photo endpoint
+        self.assertEqual(c_stu.post(reverse('administrators:api_photo_upload'), {'remove_avatar': '1'}).status_code, 403)
+
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with self.settings(MEDIA_ROOT=tmp_media):
+                # Upload student photo + admin photo
+                buf = io.BytesIO()
+                Image.new('RGB', (40, 40), color=(22, 163, 74)).save(buf, format='PNG')
+                buf.seek(0)
+                stu_png = SimpleUploadedFile('rank_stu.png', buf.read(), content_type='image/png')
+                self.assertEqual(c_stu.post(reverse('students:api_photo_upload'), {'avatar': stu_png}).status_code, 200)
+                self.student.refresh_from_db()
+                stu_avatar_url = self.student.avatar.url
+
+                buf.seek(0)
+                adm_png = SimpleUploadedFile('adm_photo.png', buf.read(), content_type='image/png')
+                resp_adm_photo = c_adm.post(reverse('administrators:api_photo_upload'), {'avatar': adm_png})
+                self.assertEqual(resp_adm_photo.status_code, 200)
+                self.assertTrue(resp_adm_photo.json()['ok'])
+
+                # Create UNRELEASED result -> Student dashboard & profile rank section stay locked
+                att = ExaminationAttempt.objects.create(
+                    student=self.student,
+                    examination=self.exam,
+                    expires_at=timezone.now() + timedelta(hours=1),
+                    status=ExaminationAttempt.Status.SUBMITTED,
+                )
+                ExaminationResult.objects.create(
+                    attempt=att,
+                    student=self.student,
+                    examination=self.exam,
+                    total_marks=Decimal('4.00'),
+                    max_marks=Decimal('4.00'),
+                    correct_count=1,
+                    accuracy_percentage=Decimal('100.00'),
+                    is_released_to_student=False,
+                )
+
+                dash_locked = c_stu.get(reverse('students:dashboard')).content.decode('utf-8')
+                self.assertIn('student-rank-section', dash_locked)
+                self.assertNotIn('Overall Released Rank', dash_locked)
+                self.assertNotIn('Rank #1', dash_locked)
+                self.assertIn(stu_avatar_url, dash_locked)
+
+                prof_locked = c_stu.get(reverse('students:profile')).content.decode('utf-8')
+                self.assertIn('No released examination rankings yet', prof_locked)
+
+                # Admin releases exam results -> Rank section + Scoreboard show Rank #1 and uploaded photo
+                self.exam.results_published_to_students = True
+                self.exam.save(update_fields=['results_published_to_students'])
+
+                dash_open = c_stu.get(reverse('students:dashboard')).content.decode('utf-8')
+                self.assertIn('Overall Released Rank', dash_open)
+                self.assertIn('#1', dash_open)
+                self.assertIn('100.0%', dash_open)
+
+                prof_open = c_stu.get(reverse('students:profile')).content.decode('utf-8')
+                self.assertIn('Overall Released Rank', prof_open)
+                self.assertIn('#1 / 1', prof_open)
+                self.assertIn(stu_avatar_url, prof_open)
+
+                sb_html = c_stu.get(reverse('students:scoreboard')).content.decode('utf-8')
+                self.assertIn(stu_avatar_url, sb_html)
+                self.assertIn('Rank #1', sb_html)
+
+    def test_admin_cascade_apis_handle_empty_and_invalid_ids_gracefully(self):
+        c_adm = Client()
+        c_adm.force_login(self.admin)
+        for url in [
+            reverse('administrators:api_chapters'),
+            reverse('administrators:api_chapters') + '?subject_id=',
+            reverse('administrators:api_chapters') + '?subject_id=abc',
+            reverse('administrators:api_topics'),
+            reverse('administrators:api_topics') + '?chapter_id=',
+            reverse('administrators:api_topics') + '?chapter_id=invalid',
+        ]:
+            resp = c_adm.get(url)
+            self.assertEqual(resp.status_code, 200, f'Expected 200 for {url}')

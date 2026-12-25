@@ -1,0 +1,162 @@
+{% extends 'layouts/portal_shell.html' %}
+{% block title %}AI Question Generator | Admin Console{% endblock %}
+{% block page_heading %}AI Question Generator{% endblock %}
+
+{% block header_actions %}
+    <a href="{% url 'administrators:daily_schedule' %}" class="btn-secondary px-3.5 py-2 text-xs">
+        Daily Schedule
+    </a>
+    <a href="{% url 'administrators:ai_pending_review' %}" class="btn-press px-3.5 py-2 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold">
+        Pending Queue &rarr;
+    </a>
+{% endblock %}
+
+{% block portal_content %}
+<div class="space-y-6 animate-fade-up">
+    <div class="grid lg:grid-cols-12 gap-6 items-start">
+        <form method="post" id="ai-generator-form" class="lg:col-span-7 saas-card p-6 space-y-5">
+            {% csrf_token %}
+            <div class="border-b border-slate-100 pb-3.5">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-blue-600">AI Assessment Authoring</span>
+                <h2 class="font-display text-base font-bold text-navy-900 mt-0.5">Generation Parameters</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Original syllabus-aligned items are validated and routed into Pending Review.</p>
+            </div>
+
+            <div class="grid sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Examination</label>
+                    {{ form.exam_type }}
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Subject</label>
+                    {{ form.subject }}
+                </div>
+            </div>
+
+            <div class="grid sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Chapter</label>
+                    {{ form.chapter }}
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Topic (Optional)</label>
+                    {{ form.topic }}
+                </div>
+            </div>
+
+            <div class="grid sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Question Type</label>
+                    {{ form.question_type }}
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Difficulty Level</label>
+                    {{ form.difficulty }}
+                </div>
+            </div>
+
+            <div class="grid sm:grid-cols-3 gap-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Questions (1-10)</label>
+                    {{ form.count }}
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Marks / Question</label>
+                    {{ form.positive_marks }}
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Negative Marking</label>
+                    {{ form.negative_marks }}
+                </div>
+            </div>
+
+            <div id="ai-gen-skeleton" class="hidden space-y-2 p-4 rounded-lg bg-[#F8FAFC] border border-slate-200">
+                <div class="text-xs font-semibold text-navy-900">Generating and validating structured questions...</div>
+                <div class="h-3 w-3/4 rounded skeleton"></div>
+                <div class="h-3 w-1/2 rounded skeleton"></div>
+            </div>
+
+            <div class="p-3.5 rounded-lg bg-[#F8FAFC] border border-slate-200 text-xs text-slate-600">
+                All AI-generated items are schema-validated, deduplicated, and placed in <strong>Pending Review</strong>. They are original practice problems, never labeled as official NTA questions.
+            </div>
+
+            <button type="submit" data-loading-text="Generating AI Questions..." class="btn-primary btn-press w-full py-2.5 px-4 text-sm shadow-sm">
+                Generate &amp; Queue for Review
+            </button>
+        </form>
+
+        <div class="lg:col-span-5 saas-card p-6 space-y-4">
+            <h2 class="font-display text-base font-bold text-navy-900 border-b border-slate-100 pb-3">Recent Generation Batches</h2>
+            <div class="space-y-3 max-h-[520px] overflow-y-auto pr-1">
+                {% for b in recent_batches %}
+                    <div class="p-3.5 rounded-lg bg-[#F8FAFC] border border-slate-200 space-y-1.5">
+                        <div class="flex items-center justify-between text-xs">
+                            <span class="font-bold text-navy-900">{{ b.subject.name }} &bull; {{ b.chapter.name }}</span>
+                            <span class="px-2 py-0.5 rounded-md font-semibold font-mono
+                                {% if b.status == 'SUCCESS' %}bg-emerald-50 text-emerald-700 border border-emerald-200
+                                {% elif b.status == 'PARTIAL' %}bg-amber-50 text-amber-800 border border-amber-200
+                                {% else %}bg-red-50 text-red-700 border border-red-200{% endif %}">
+                                {{ b.generated_count }}/{{ b.requested_count }} ({{ b.status }})
+                            </span>
+                        </div>
+                        <div class="text-[11px] text-slate-600">
+                            {{ b.exam_type }} &bull; {{ b.question_type }} &bull; {{ b.difficulty }} &bull; {{ b.provider }}
+                        </div>
+                        <div class="text-[11px] font-mono text-slate-400">{{ b.created_at|date:"d M Y, h:i A" }}</div>
+                    </div>
+                {% empty %}
+                    <p class="text-sm text-slate-500">No AI generation batches run yet.</p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.querySelectorAll('form input, form select').forEach(el => el.classList.add('platform-input'));
+
+    document.getElementById('ai-generator-form')?.addEventListener('submit', () => {
+        document.getElementById('ai-gen-skeleton')?.classList.remove('hidden');
+    });
+
+    const subSelect = document.getElementById('id_subject');
+    const chSelect = document.getElementById('id_chapter');
+    const tpSelect = document.getElementById('id_topic');
+
+    async function refreshChapters(preserveSelection = false) {
+        if (!subSelect?.value) {
+            chSelect.innerHTML = '';
+            tpSelect.innerHTML = '<option value="">---------</option>';
+            return;
+        }
+        const prevCh = preserveSelection ? chSelect.value : '';
+        const resp = await fetch(`/administrator/api/chapters/?subject_id=${encodeURIComponent(subSelect.value)}`);
+        const data = await resp.json();
+        chSelect.innerHTML = '';
+        data.chapters.forEach(c => chSelect.add(new Option(c.name, c.id)));
+        if (prevCh && Array.from(chSelect.options).some(o => o.value === prevCh)) {
+            chSelect.value = prevCh;
+        }
+        refreshTopics(preserveSelection);
+    }
+
+    async function refreshTopics(preserveSelection = false) {
+        if (!chSelect?.value) {
+            tpSelect.innerHTML = '<option value="">---------</option>';
+            return;
+        }
+        const prevTp = preserveSelection ? tpSelect.value : '';
+        const resp = await fetch(`/administrator/api/topics/?chapter_id=${encodeURIComponent(chSelect.value)}`);
+        const data = await resp.json();
+        tpSelect.innerHTML = '<option value="">---------</option>';
+        data.topics.forEach(t => tpSelect.add(new Option(t.name, t.id)));
+        if (prevTp && Array.from(tpSelect.options).some(o => o.value === prevTp)) {
+            tpSelect.value = prevTp;
+        }
+    }
+
+    subSelect?.addEventListener('change', () => refreshChapters(false));
+    chSelect?.addEventListener('change', () => refreshTopics(false));
+    if (subSelect?.value) refreshChapters(true);
+</script>
+{% endblock %}

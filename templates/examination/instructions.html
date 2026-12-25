@@ -1,0 +1,94 @@
+{% extends 'base.html' %}
+{% block title %}Examination Instructions | {{ exam.title }}{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 animate-fade-up">
+    <div class="saas-card overflow-hidden">
+        <div class="bg-navy-900 text-white px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-navy-950">
+            <div>
+                <div class="text-[11px] font-semibold uppercase tracking-wider text-sky-300">{{ exam.get_exam_type_display }} &bull; {{ exam.get_test_category_display }}</div>
+                <h1 class="font-display text-xl font-bold mt-0.5">{{ exam.title }}</h1>
+            </div>
+            <div class="font-mono text-xs sm:text-sm font-semibold bg-white/10 px-3.5 py-2 rounded-lg border border-white/15 shrink-0">
+                {{ exam.duration_minutes }} Min &bull; {{ exam.total_questions }} Qs
+            </div>
+        </div>
+
+        <div class="p-6 sm:p-7 space-y-6">
+            <div>
+                <h2 class="font-display text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">Section &amp; Marking Scheme</h2>
+                <div class="overflow-x-auto border border-slate-200 rounded-lg">
+                    <table class="w-full text-sm text-left table-pro">
+                        <thead>
+                            <tr>
+                                <th class="px-4 py-2.5">Section</th>
+                                <th class="px-4 py-2.5">Subject</th>
+                                <th class="px-4 py-2.5">Correct</th>
+                                <th class="px-4 py-2.5">Incorrect</th>
+                                <th class="px-4 py-2.5">Attempt Rule</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-200 text-xs sm:text-sm">
+                            {% for sec in sections %}
+                                <tr>
+                                    <td class="px-4 py-2.5 font-semibold text-navy-900">{{ sec.name }}</td>
+                                    <td class="px-4 py-2.5 text-slate-600">{{ sec.subject.name }}</td>
+                                    <td class="px-4 py-2.5 text-emerald-700 font-mono font-semibold">+{{ sec.positive_marks }}</td>
+                                    <td class="px-4 py-2.5 text-red-600 font-mono font-semibold">-{{ sec.negative_marks }}</td>
+                                    <td class="px-4 py-2.5 text-slate-600">
+                                        {% if sec.max_attemptable_questions %}
+                                            Max {{ sec.max_attemptable_questions }} questions
+                                        {% else %}
+                                            All questions
+                                        {% endif %}
+                                        {% if sec.partial_marking %} (Partial marking){% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="space-y-3 text-sm text-slate-700 leading-relaxed">
+                <h2 class="font-display text-xs font-bold uppercase tracking-wider text-slate-500">Computer-Based Test Guidelines</h2>
+                <ol class="list-decimal pl-5 space-y-2.5 text-xs sm:text-sm text-slate-700">
+                    <li>The server-synchronized countdown clock at the top right indicates remaining time. When the timer reaches zero, the examination submits automatically.</li>
+                    <li>The Question Palette displays real-time status for every question:
+                        <div class="flex flex-wrap gap-3 mt-2.5 text-xs p-3 rounded-lg bg-[#F8FAFC] border border-slate-200">
+                            <span class="inline-flex items-center gap-1.5"><span class="w-4 h-4 rounded bg-slate-200 border border-slate-300 inline-block"></span> Not Visited</span>
+                            <span class="inline-flex items-center gap-1.5"><span class="w-4 h-4 rounded bg-red-600 inline-block"></span> Not Answered</span>
+                            <span class="inline-flex items-center gap-1.5"><span class="w-4 h-4 rounded bg-emerald-600 inline-block"></span> Answered</span>
+                            <span class="inline-flex items-center gap-1.5"><span class="w-4 h-4 rounded-full bg-violet-600 inline-block"></span> Marked for Review</span>
+                            <span class="inline-flex items-center gap-1.5"><span class="w-4 h-4 rounded-full bg-violet-600 ring-2 ring-emerald-500 inline-block"></span> Answered &amp; Marked</span>
+                        </div>
+                    </li>
+                    <li>Answers are automatically saved to the database upon selection and navigation. Use <strong>Save &amp; Next</strong> to confirm and advance, or <strong>Review &amp; Next</strong> to flag for later revision.</li>
+                    <li>Do not close the examination window or switch tabs unnecessarily while the test is active.</li>
+                </ol>
+                {% if exam.instructions %}
+                    <div class="p-4 rounded-lg bg-[#F8FAFC] border border-slate-200 text-xs sm:text-sm text-slate-700 whitespace-pre-line">{{ exam.instructions }}</div>
+                {% endif %}
+            </div>
+
+            <form action="{% url 'examinations:start' exam.id %}" method="post" class="pt-5 border-t border-slate-200 space-y-4">
+                {% csrf_token %}
+                <label class="flex items-start gap-3 cursor-pointer p-3 rounded-lg bg-[#F8FAFC] border border-slate-200 hover:border-slate-300 transition-colors">
+                    <input type="checkbox" name="agree_instructions" value="1" required class="mt-0.5 h-4 w-4 rounded border-slate-300 text-navy-900">
+                    <span class="text-xs sm:text-sm text-slate-700">
+                        I have read and understood all instructions and agree to abide by the examination rules.
+                    </span>
+                </label>
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <a href="{% url 'students:dashboard' %}" class="btn-secondary px-4 py-2.5 text-xs sm:text-sm">
+                        &larr; Back to Dashboard
+                    </a>
+                    <button type="submit" class="btn-primary btn-press px-6 py-2.5 text-xs sm:text-sm shadow-sm">
+                        {% if can_resume %}Resume Examination{% else %}I am Ready to Begin{% endif %} &rarr;
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

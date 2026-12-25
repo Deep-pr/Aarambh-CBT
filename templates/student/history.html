@@ -1,0 +1,74 @@
+{% extends 'layouts/portal_shell.html' %}
+{% block title %}Examination History | Aarambh CBT{% endblock %}
+{% block page_heading %}Examination History{% endblock %}
+
+{% block header_actions %}
+    <a href="{% url 'students:dashboard' %}" class="btn-secondary px-3.5 py-2 text-xs">
+        &larr; Dashboard
+    </a>
+{% endblock %}
+
+{% block portal_content %}
+<div class="saas-card overflow-hidden animate-fade-up">
+    <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h2 class="font-display text-base font-bold text-navy-900">All Examination Attempts</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Scores unlock only when explicitly released by an administrator.</p>
+        </div>
+        <span class="text-xs font-mono text-slate-400">{{ attempts|length }} record{{ attempts|length|pluralize }}</span>
+    </div>
+    {% if attempts %}
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left table-pro">
+                <thead>
+                    <tr>
+                        <th class="px-6 py-3">Examination</th>
+                        <th class="px-6 py-3">Exam Type</th>
+                        <th class="px-6 py-3">Format</th>
+                        <th class="px-6 py-3">Started At</th>
+                        <th class="px-6 py-3">Submitted At</th>
+                        <th class="px-6 py-3">Status</th>
+                        <th class="px-6 py-3 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200 text-xs sm:text-sm">
+                    {% for att in attempts %}
+                        <tr>
+                            <td class="px-6 py-3.5 font-semibold text-navy-900">{{ att.examination.title }}</td>
+                            <td class="px-6 py-3.5 text-slate-600">{{ att.examination.get_exam_type_display }}</td>
+                            <td class="px-6 py-3.5 text-slate-600">{{ att.examination.get_test_category_display }}</td>
+                            <td class="px-6 py-3.5 text-slate-500 text-xs font-mono">{{ att.started_at|date:"d M Y, h:i A" }}</td>
+                            <td class="px-6 py-3.5 text-slate-500 text-xs font-mono">{{ att.submitted_at|date:"d M Y, h:i A"|default:"—" }}</td>
+                            <td class="px-6 py-3.5">
+                                {% if att.status == 'IN_PROGRESS' %}
+                                    <span class="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">In Progress</span>
+                                {% else %}
+                                    <span class="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">{{ att.get_status_display }}</span>
+                                {% endif %}
+                            </td>
+                            <td class="px-6 py-3.5 text-right space-x-2.5 whitespace-nowrap">
+                                {% if att.status == 'IN_PROGRESS' %}
+                                    <a href="{% url 'examinations:interface' att.id %}" class="btn-primary px-3 py-1.5 text-xs">Resume</a>
+                                {% else %}
+                                    {% if att.id in released_results_by_attempt %}
+                                        <a href="{% url 'students:result_detail' att.id %}" class="px-3 py-1.5 rounded-md bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">View Result</a>
+                                    {% else %}
+                                        <span class="text-xs text-slate-400">Result Pending Admin Release</span>
+                                    {% endif %}
+                                    <a href="{% url 'examinations:receipt' att.id %}" class="text-xs font-semibold text-blue-600 hover:underline">Receipt</a>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="p-12 text-center space-y-2">
+            <div class="text-sm font-semibold text-navy-900">No examination attempts recorded yet</div>
+            <p class="text-xs text-slate-500">Start any daily, subject-wise, or chapter-wise mock test from your dashboard.</p>
+            <a href="{% url 'students:dashboard' %}" class="btn-primary mt-2 px-4 py-2 text-xs">Browse Tests</a>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

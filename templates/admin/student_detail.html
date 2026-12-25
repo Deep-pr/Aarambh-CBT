@@ -1,0 +1,137 @@
+{% extends 'layouts/portal_shell.html' %}
+{% block title %}{{ student_obj.get_full_name|default:student_obj.username }} | Admin Console{% endblock %}
+{% block page_heading %}Candidate Academic Dossier{% endblock %}
+
+{% block header_actions %}
+    <a href="{% url 'administrators:students_list' %}" class="btn-secondary px-3.5 py-2 text-xs">
+        &larr; All Students
+    </a>
+{% endblock %}
+
+{% block portal_content %}
+<div class="space-y-6 animate-fade-up">
+    <!-- Clean Instagram-Inspired Candidate Dossier Card -->
+    <div class="saas-card p-6 sm:p-7 space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+            <div class="flex items-center gap-4">
+                <div class="ig-story-ring shrink-0">
+                    <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-full overflow-hidden ring-2 ring-white bg-gradient-to-br {{ student_obj.avatar_gradient_class }} flex items-center justify-center text-white font-extrabold text-xl">
+                        {% if student_obj.avatar %}
+                            <img src="{{ student_obj.avatar.url }}" alt="{{ student_obj.get_full_name|default:student_obj.username }}" class="w-full h-full object-cover">
+                        {% else %}
+                            {{ student_obj.initials }}
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="space-y-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h2 class="font-display text-xl font-bold text-navy-900">{{ student_obj.get_full_name|default:student_obj.username }}</h2>
+                        {% if student_obj.is_email_verified %}
+                            <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Email Verified</span>
+                        {% else %}
+                            <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">Email Unverified</span>
+                        {% endif %}
+                        {% if student_obj.is_active %}
+                            <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">Active</span>
+                        {% else %}
+                            <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-red-50 text-red-700 border border-red-200">Suspended</span>
+                        {% endif %}
+                    </div>
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+                        <span class="font-mono font-bold text-navy-900 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">{{ student_obj.student_profile.roll_number|default:"—" }}</span>
+                        <span>{{ student_obj.email }}</span>
+                        <span>&bull; {{ student_obj.student_profile.get_target_exam_display|default:"—" }} ({{ student_obj.student_profile.target_year|default:"" }})</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+                {% if not student_obj.is_email_verified %}
+                    <form action="{% url 'administrators:student_verify_email' student_obj.id %}" method="post">
+                        {% csrf_token %}
+                        <button type="submit" class="btn-press px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
+                            Verify Email
+                        </button>
+                    </form>
+                {% endif %}
+                <form action="{% url 'administrators:student_toggle_active' student_obj.id %}" method="post">
+                    {% csrf_token %}
+                    <button type="submit" class="btn-press px-3.5 py-2 rounded-lg border text-xs font-semibold
+                        {% if student_obj.is_active %}border-red-200 bg-red-50 text-red-700 hover:bg-red-100
+                        {% else %}border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100{% endif %}">
+                        {% if student_obj.is_active %}Suspend Account{% else %}Reactivate Account{% endif %}
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <div class="grid sm:grid-cols-4 gap-3 pt-4 border-t border-slate-100 text-xs">
+            <div><span class="text-slate-400 block">Institute</span><strong class="text-navy-900">{{ student_obj.student_profile.institution|default:"—" }}</strong></div>
+            <div><span class="text-slate-400 block">Batch / Cohort</span><strong class="text-navy-900">{{ student_obj.student_profile.batch_name|default:"—" }}</strong></div>
+            <div><span class="text-slate-400 block">Location</span><strong class="text-navy-900">{{ student_obj.student_profile.city|default:"—" }}{% if student_obj.student_profile.state %}, {{ student_obj.student_profile.state }}{% endif %}</strong></div>
+            <div><span class="text-slate-400 block">Phone</span><strong class="font-mono text-navy-900">{{ student_obj.phone|default:"—" }}</strong></div>
+        </div>
+    </div>
+
+    <!-- Performance & Proctoring KPIs -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="saas-card p-4">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Attempts</div>
+            <div class="text-2xl font-extrabold font-mono text-navy-900 mt-1">{{ attempts_count }}</div>
+        </div>
+        <div class="saas-card p-4">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Average Score</div>
+            <div class="text-2xl font-extrabold font-mono text-blue-600 mt-1">{{ avg_score }}</div>
+        </div>
+        <div class="saas-card p-4">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Peak Accuracy</div>
+            <div class="text-2xl font-extrabold font-mono text-emerald-700 mt-1">{{ best_accuracy }}%</div>
+        </div>
+        <div class="saas-card p-4">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Proctoring Flags</div>
+            <div class="text-2xl font-extrabold font-mono {% if total_tab_switches > 0 %}text-amber-600{% else %}text-slate-700{% endif %} mt-1">{{ total_tab_switches }}</div>
+            <div class="text-[11px] text-slate-500">Tab switches logged</div>
+        </div>
+    </div>
+
+    <div class="saas-card overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-200">
+            <h2 class="font-display text-base font-bold text-navy-900">Evaluated Examination Results</h2>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left table-pro">
+                <thead>
+                    <tr>
+                        <th class="px-5 py-3">Examination</th>
+                        <th class="px-5 py-3">Marks Obtained</th>
+                        <th class="px-5 py-3">Correct</th>
+                        <th class="px-5 py-3">Incorrect</th>
+                        <th class="px-5 py-3">Unattempted</th>
+                        <th class="px-5 py-3">Accuracy</th>
+                        <th class="px-5 py-3">Date</th>
+                        <th class="px-5 py-3 text-right">Details</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200">
+                    {% for r in results %}
+                        <tr>
+                            <td class="px-5 py-3 font-medium text-navy-900">{{ r.examination.title }}</td>
+                            <td class="px-5 py-3 font-bold font-mono text-navy-900">{{ r.total_marks }} / {{ r.max_marks }}</td>
+                            <td class="px-5 py-3 font-mono text-emerald-700 font-semibold">{{ r.correct_count }}</td>
+                            <td class="px-5 py-3 font-mono text-red-600 font-semibold">{{ r.incorrect_count }}</td>
+                            <td class="px-5 py-3 font-mono text-slate-600">{{ r.unattempted_count }}</td>
+                            <td class="px-5 py-3 font-mono">{{ r.accuracy_percentage }}%</td>
+                            <td class="px-5 py-3 font-mono text-xs text-slate-500">{{ r.evaluated_at|date:"d M Y, H:i" }}</td>
+                            <td class="px-5 py-3 text-right">
+                                <a href="{% url 'administrators:result_detail' r.id %}" class="text-xs font-semibold text-blue-600 hover:underline">Question Breakdown</a>
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="8" class="p-8 text-center text-slate-500">No evaluated exams for this student yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
