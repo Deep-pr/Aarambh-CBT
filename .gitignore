@@ -2,9 +2,6 @@
 .env
 *.env.local
 
-# Virtual environments
-.venv/
-venv/
 
 # Python cache
 __pycache__/
@@ -13,10 +10,10 @@ __pycache__/
 *.log
 
 # Local database, collected staticfiles & uploaded media
-db.sqlite3
-db.sqlite3-journal
+
+
 staticfiles/
-media/
+
 
 # Archives & OS / Editor files
 *.zip
