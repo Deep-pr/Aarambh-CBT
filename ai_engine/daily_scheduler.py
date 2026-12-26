@@ -106,15 +106,20 @@ def ensure_daily_questions_for_today(
 
     # Create or fetch today's Daily Practice Draft Examination if configured
     if schedule.auto_create_daily_draft_exam:
+        track_label = {
+            'JEE_MAIN': 'JEE Main',
+            'JEE_ADVANCED': 'JEE Advanced',
+            'NEET': 'NEET UG',
+        }.get(exam_type, 'JEE')
         daily_code = f"DAILY-{today:%Y%m%d}"
         daily_exam, exam_created = Examination.objects.get_or_create(
             code=daily_code,
             defaults={
-                'title': f"Daily AI JEE Mock Test ({today:%d %b %Y})",
+                'title': f"Daily AI {track_label} Mock Test ({today:%d %b %Y})",
                 'exam_type': exam_type,
                 'test_category': Examination.TestCategory.FULL_LENGTH,
                 'duration_minutes': 90,
-                'description': f'Daily Gemini AI-generated JEE assessment for {today:%d %b %Y}.',
+                'description': f'Daily Gemini AI-generated {track_label} assessment for {today:%d %b %Y}.',
                 'status': Examination.Status.DRAFT,
                 'show_solutions_to_students': True,
                 'scheduled_end': next_local_midnight_after(today, 1),
@@ -587,6 +592,7 @@ def ensure_periodic_rotations(
 
 def get_periodic_refresh_context() -> dict:
     """Return active periodic refresh ISO timestamps and current rotating exam IDs for all 3 cadences."""
+    now = timezone.now()
     today = timezone.localdate()
     schedule = DailyQuestionSchedule.get_solo()
 
@@ -594,11 +600,17 @@ def get_periodic_refresh_context() -> dict:
     sub_rot = PeriodicTestRotation.objects.filter(cadence=PeriodicTestRotation.Cadence.THREE_DAY, is_current=True).first()
     ch_rot = PeriodicTestRotation.objects.filter(cadence=PeriodicTestRotation.Cadence.WEEKLY, is_current=True).first()
 
-    daily_refresh = daily_rot.next_refresh_at if daily_rot else next_local_midnight_after(today, 1)
+    daily_refresh = (
+        daily_rot.next_refresh_at
+        if (daily_rot and daily_rot.next_refresh_at > now)
+        else next_local_midnight_after(today, 1)
+    )
     sub_base = schedule.last_subject_run_date or today
-    sub_refresh = sub_rot.next_refresh_at if sub_rot else next_local_midnight_after(sub_base, 3)
+    sub_candidate = sub_rot.next_refresh_at if sub_rot else next_local_midnight_after(sub_base, 3)
+    sub_refresh = sub_candidate if sub_candidate > now else next_local_midnight_after(today, 3)
     ch_base = schedule.last_chapter_run_date or today
-    ch_refresh = ch_rot.next_refresh_at if ch_rot else next_local_midnight_after(ch_base, 7)
+    ch_candidate = ch_rot.next_refresh_at if ch_rot else next_local_midnight_after(ch_base, 7)
+    ch_refresh = ch_candidate if ch_candidate > now else next_local_midnight_after(today, 7)
 
     return {
         'daily_refresh_at': daily_refresh,

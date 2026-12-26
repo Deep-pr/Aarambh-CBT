@@ -8,10 +8,34 @@ from .models import DailyQuestionRun, DailyQuestionSchedule
 _LOCK = threading.Lock()
 _COMPLETED_DATES = set()
 _RUNNING = False
+_WATCHER_STARTED = False
 
 
 def _is_test_process() -> bool:
     return 'test' in sys.argv
+
+
+def start_periodic_watcher(interval_seconds: int = 60) -> None:
+    """Keep a single lightweight daemon watcher that checks for midnight test rollovers."""
+    global _WATCHER_STARTED
+    if _is_test_process():
+        return
+    with _LOCK:
+        if _WATCHER_STARTED:
+            return
+        _WATCHER_STARTED = True
+
+    def _watcher():
+        import time
+        time.sleep(2.0)
+        while True:
+            try:
+                trigger_daily_check_async()
+            except Exception:
+                pass
+            time.sleep(interval_seconds)
+
+    threading.Thread(target=_watcher, name='daily-ai-midnight-watcher', daemon=True).start()
 
 
 def trigger_daily_check_async() -> None:

@@ -1193,6 +1193,8 @@ def ai_exam_builder_view(request):
 
 @admin_required
 def daily_schedule_view(request):
+    if request.method == 'GET':
+        trigger_daily_check_async()
     schedule = DailyQuestionSchedule.get_solo()
     form = DailyScheduleForm(request.POST or None, instance=schedule)
 

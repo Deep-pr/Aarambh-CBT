@@ -245,11 +245,13 @@ class AIEngineValidationTests(TestCase):
         self.assertFalse(chp_rot1.is_current)
         self.assertEqual(chp_rot1.examination.status, Examination.Status.ARCHIVED)
 
-        # Refresh context returns valid ISO strings for all 3 cadences
+        # Refresh context returns valid future ISO strings for all 3 cadences even if an existing rotation timestamp is stale
+        PeriodicTestRotation.objects.filter(pk=sub_rot2.pk).update(next_refresh_at=timezone.now() - timedelta(hours=2))
         ctx = get_periodic_refresh_context()
         self.assertIn('daily_refresh_iso', ctx)
         self.assertIn('subject_refresh_iso', ctx)
         self.assertIn('chapter_refresh_iso', ctx)
+        self.assertGreater(ctx['subject_refresh_at'], timezone.now())
         self.assertEqual(PeriodicTestRotation.objects.filter(is_current=True, cadence='THREE_DAY').count(), 1)
         self.assertEqual(PeriodicTestRotation.objects.filter(is_current=True, cadence='WEEKLY').count(), 1)
 

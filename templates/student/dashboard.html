@@ -481,15 +481,37 @@
         return days > 0 ? `${days}d ${hms}` : hms;
     }
 
+    let reloadScheduled = false;
+
     function tick() {
         const now = Date.now();
+        let anyDue = false;
         timers.forEach((el) => {
             const iso = el.getAttribute('data-periodic-timer');
             if (!iso) return;
             const target = Date.parse(iso);
             if (Number.isNaN(target)) return;
-            el.textContent = formatRemaining(target - now);
+            const diff = target - now;
+            el.textContent = formatRemaining(diff);
+            if (diff <= 0) {
+                anyDue = true;
+            }
         });
+        if (anyDue && !reloadScheduled) {
+            const firstIso = timers[0]?.getAttribute('data-periodic-timer') || 'due';
+            const guardKey = `aarambh_periodic_reload_${firstIso}`;
+            let alreadyReloaded = false;
+            try {
+                alreadyReloaded = sessionStorage.getItem(guardKey) === '1';
+                if (!alreadyReloaded) {
+                    sessionStorage.setItem(guardKey, '1');
+                }
+            } catch (e) {}
+            if (!alreadyReloaded) {
+                reloadScheduled = true;
+                setTimeout(() => window.location.reload(), 5000);
+            }
+        }
     }
 
     tick();
