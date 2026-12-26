@@ -16,7 +16,11 @@
                 </span>
                 <h1 class="font-display text-2xl font-bold text-navy-900">Email Verified Successfully!</h1>
                 <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                    Your email <strong class="text-navy-900">{{ verified_user.email }}</strong> is now confirmed.
+                    {% if verified_user %}
+                        Your email <strong class="text-navy-900">{{ verified_user.email }}</strong> is now confirmed.
+                    {% else %}
+                        Your email address is already confirmed and active.
+                    {% endif %}
                 </p>
             </div>
 

@@ -205,11 +205,10 @@ def verify_email_view(request, uidb64, token):
     except (TypeError, ValueError, OverflowError, User.DoesNotExist):
         user = None
 
-    if user and user.is_email_verified:
+    if user and user.is_email_verified and '-' in token:
         return render(request, 'authentication/verify_result.html', {
             'verified': True,
             'already_verified': True,
-            'verified_user': user,
         })
 
     if user and email_verification_token.check_token(user, token):
