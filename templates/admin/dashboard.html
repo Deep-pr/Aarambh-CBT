@@ -22,7 +22,7 @@
 <div class="space-y-6 animate-fade-up">
     <!-- Executive Summary KPI Cards -->
     <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-        <div class="saas-card card-hover p-5 flex items-start justify-between">
+        <div class="saas-card card-hover p-5 flex items-start justify-between gap-2">
             <div>
                 <div class="text-xs font-medium text-slate-500">Registered Students</div>
                 <div class="text-2xl font-extrabold font-mono text-navy-900 mt-1" data-countup="{{ summary.total_students }}">{{ summary.total_students }}</div>
@@ -33,7 +33,7 @@
             </span>
         </div>
 
-        <div class="saas-card card-hover p-5 flex items-start justify-between">
+        <div class="saas-card card-hover p-5 flex items-start justify-between gap-2">
             <div>
                 <div class="text-xs font-medium text-slate-500">Examinations</div>
                 <div class="text-2xl font-extrabold font-mono text-navy-900 mt-1" data-countup="{{ summary.total_exams }}">{{ summary.total_exams }}</div>
@@ -44,7 +44,7 @@
             </span>
         </div>
 
-        <div class="saas-card card-hover p-5 flex items-start justify-between">
+        <div class="saas-card card-hover p-5 flex items-start justify-between gap-2">
             <div>
                 <div class="text-xs font-medium text-slate-500">Question Bank</div>
                 <div class="text-2xl font-extrabold font-mono text-navy-900 mt-1" data-countup="{{ summary.total_questions }}">{{ summary.total_questions }}</div>
@@ -55,7 +55,7 @@
             </span>
         </div>
 
-        <div class="saas-card card-hover p-5 flex items-start justify-between">
+        <div class="saas-card card-hover p-5 flex items-start justify-between gap-2">
             <div>
                 <div class="text-xs font-medium text-slate-500">Exam Attempts</div>
                 <div class="text-2xl font-extrabold font-mono text-navy-900 mt-1" data-countup="{{ summary.total_attempts }}">{{ summary.total_attempts }}</div>
@@ -158,8 +158,8 @@
     </div>
 
     <!-- Rankings & Difficulty Breakdown -->
-    <div class="grid lg:grid-cols-12 gap-6">
-        <div class="lg:col-span-8 saas-card overflow-hidden">
+    <div class="grid xl:grid-cols-12 gap-6">
+        <div class="xl:col-span-8 saas-card overflow-hidden min-w-0">
             <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
                 <div>
                     <h2 class="font-display text-base font-bold text-navy-900">Student Merit Rankings</h2>
@@ -169,37 +169,38 @@
             </div>
             {% if top_results %}
                 <div class="overflow-x-auto">
-                    <table class="w-full text-sm text-left table-pro">
+                    <table class="w-full text-xs text-left table-pro">
                         <thead>
                             <tr>
-                                <th class="px-5 py-3">Rank</th>
-                                <th class="px-5 py-3">Candidate</th>
-                                <th class="px-5 py-3">Examination</th>
-                                <th class="px-5 py-3">Score</th>
-                                <th class="px-5 py-3">Accuracy</th>
-                                <th class="px-5 py-3">Visibility</th>
-                                <th class="px-5 py-3 text-right">Report</th>
+                                <th class="px-3 py-2.5">Rank</th>
+                                <th class="px-3 py-2.5">Candidate</th>
+                                <th class="px-3 py-2.5">Exam</th>
+                                <th class="px-3 py-2.5">Score &amp; Acc.</th>
+                                <th class="px-3 py-2.5">Status</th>
+                                <th class="px-3 py-2.5 text-right">Report</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-200">
                             {% for res in top_results %}
                                 <tr>
-                                    <td class="px-5 py-3 font-bold font-mono text-navy-900">#{{ forloop.counter }}</td>
-                                    <td class="px-5 py-3">
+                                    <td class="px-3 py-2.5 font-bold font-mono text-navy-900">#{{ forloop.counter }}</td>
+                                    <td class="px-3 py-2.5">
                                         <div class="font-medium text-navy-900">{{ res.student.get_full_name|default:res.student.username }}</div>
-                                        <div class="text-xs text-slate-500 font-mono">{{ res.student.student_profile.roll_number|default:res.student.username }}</div>
+                                        <div class="text-[11px] text-slate-500 font-mono">{{ res.student.student_profile.roll_number|default:res.student.username }}</div>
                                     </td>
-                                    <td class="px-5 py-3 text-slate-600 text-xs">{{ res.examination.title }}</td>
-                                    <td class="px-5 py-3 font-bold font-mono text-navy-900">{{ res.total_marks }} / {{ res.max_marks }}</td>
-                                    <td class="px-5 py-3 font-mono text-slate-700">{{ res.accuracy_percentage }}%</td>
-                                    <td class="px-5 py-3">
+                                    <td class="px-3 py-2.5 text-slate-600 max-w-[140px] truncate">{{ res.examination.title }}</td>
+                                    <td class="px-3 py-2.5 whitespace-nowrap">
+                                        <div class="font-bold font-mono text-navy-900">{{ res.total_marks }}/{{ res.max_marks }}</div>
+                                        <div class="text-[11px] font-mono text-slate-500">{{ res.accuracy_percentage }}%</div>
+                                    </td>
+                                    <td class="px-3 py-2.5">
                                         {% if res.is_visible_to_student %}
                                             <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Released</span>
                                         {% else %}
                                             <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">Hidden</span>
                                         {% endif %}
                                     </td>
-                                    <td class="px-5 py-3 text-right">
+                                    <td class="px-3 py-2.5 text-right whitespace-nowrap">
                                         <a href="{% url 'administrators:result_detail' res.id %}" class="text-xs font-semibold text-blue-600 hover:underline">Inspect</a>
                                     </td>
                                 </tr>
@@ -212,7 +213,7 @@
             {% endif %}
         </div>
 
-        <div class="lg:col-span-4 space-y-6">
+        <div class="xl:col-span-4 space-y-6 min-w-0">
             <div class="saas-card p-5">
                 <h2 class="font-display text-sm font-bold text-navy-900 mb-3">Question Difficulty Analysis</h2>
                 <div class="space-y-3">
@@ -252,28 +253,43 @@
 
 <script>
     const chartData = {{ chart_data_json|safe }};
-    Chart.defaults.font.family = 'Inter, system-ui, sans-serif';
-    Chart.defaults.color = '#64748B';
 
-    new Chart(document.getElementById('subjectChart'), {
+    function getChartPalette() {
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        return {
+            text: isDark ? '#94A3B8' : '#64748B',
+            grid: isDark ? '#25344B' : '#F1F5F9',
+            barPrimary: isDark ? '#60A5FA' : '#172B4D',
+            barSecondary: isDark ? '#818CF8' : '#315EFB',
+        };
+    }
+
+    let palette = getChartPalette();
+    Chart.defaults.font.family = 'Inter, system-ui, sans-serif';
+    Chart.defaults.color = palette.text;
+
+    const subjectChart = new Chart(document.getElementById('subjectChart'), {
         type: 'bar',
         data: {
             labels: chartData.subject_labels.length ? chartData.subject_labels : ['Physics', 'Chemistry', 'Mathematics'],
             datasets: [{
                 label: 'Average Marks',
                 data: chartData.subject_values.length ? chartData.subject_values : [0, 0, 0],
-                backgroundColor: '#142D55',
+                backgroundColor: palette.barPrimary,
                 borderRadius: 6
             }]
         },
         options: {
             responsive: true,
             plugins: { legend: { display: false } },
-            scales: { x: { grid: { display: false } }, y: { grid: { color: '#F1F5F9' } } }
+            scales: {
+                x: { grid: { display: false }, ticks: { color: palette.text } },
+                y: { grid: { color: palette.grid }, ticks: { color: palette.text } }
+            }
         }
     });
 
-    new Chart(document.getElementById('responseChart'), {
+    const responseChart = new Chart(document.getElementById('responseChart'), {
         type: 'doughnut',
         data: {
             labels: ['Correct', 'Incorrect', 'Unattempted'],
@@ -283,28 +299,51 @@
                 borderWidth: 0
             }]
         },
-        options: { responsive: true, cutout: '65%' }
+        options: {
+            responsive: true,
+            cutout: '65%',
+            plugins: { legend: { labels: { color: palette.text } } }
+        }
     });
 
-    new Chart(document.getElementById('difficultyChart'), {
+    const difficultyChart = new Chart(document.getElementById('difficultyChart'), {
         type: 'bar',
         data: {
             labels: chartData.difficulty_labels,
             datasets: [{
                 label: 'Accuracy %',
                 data: chartData.difficulty_accuracy,
-                backgroundColor: ['#16A34A', '#2563EB', '#142D55'],
+                backgroundColor: ['#16A34A', palette.barSecondary, palette.barPrimary],
                 borderRadius: 6
             }]
         },
         options: {
             responsive: true,
             scales: {
-                x: { grid: { display: false } },
-                y: { beginAtZero: true, max: 100, grid: { color: '#F1F5F9' } }
+                x: { grid: { display: false }, ticks: { color: palette.text } },
+                y: { beginAtZero: true, max: 100, grid: { color: palette.grid }, ticks: { color: palette.text } }
             },
             plugins: { legend: { display: false } }
         }
+    });
+
+    window.addEventListener('aarambh:themechange', () => {
+        const next = getChartPalette();
+        Chart.defaults.color = next.text;
+        subjectChart.data.datasets[0].backgroundColor = next.barPrimary;
+        subjectChart.options.scales.x.ticks.color = next.text;
+        subjectChart.options.scales.y.ticks.color = next.text;
+        subjectChart.options.scales.y.grid.color = next.grid;
+        subjectChart.update('none');
+
+        responseChart.options.plugins.legend.labels.color = next.text;
+        responseChart.update('none');
+
+        difficultyChart.data.datasets[0].backgroundColor = ['#16A34A', next.barSecondary, next.barPrimary];
+        difficultyChart.options.scales.x.ticks.color = next.text;
+        difficultyChart.options.scales.y.ticks.color = next.text;
+        difficultyChart.options.scales.y.grid.color = next.grid;
+        difficultyChart.update('none');
     });
 </script>
 {% endblock %}

@@ -1,4 +1,5 @@
 import csv
+import io
 import json
 from decimal import Decimal, InvalidOperation
 from django.contrib import messages
@@ -28,7 +29,7 @@ from ai_engine.daily_scheduler import (
 from ai_engine.models import AIQuestionGeneration, DailyQuestionRun, DailyQuestionSchedule, PeriodicTestRotation
 from ai_engine.providers import AIProviderError
 from ai_engine.service import RateLimitExceededError, generate_and_queue_questions
-from ai_engine.validator import sanitize_svg
+from ai_engine.validator import clean_ai_text, sanitize_svg
 from examinations.models import Examination, ExaminationAttempt, ExaminationQuestion, ExaminationSection
 from questions.models import Chapter, Question, QuestionOption, Subject, Topic, subjects_for_exam_type
 from scoring.engine import compute_exam_rankings, compute_overall_rankings, process_due_auto_releases
@@ -544,20 +545,6 @@ def question_edit_view(request, question_id):
     question = get_object_or_404(Question.objects.prefetch_related('options'), pk=question_id)
     if request.method == 'POST':
         form = QuestionForm(request.POST, request.FILES, instance=question)
-        if action == 'run_periodic_now':
-            force = request.POST.get('force') == '1'
-            rotations = ensure_periodic_rotations(force=force, admin_user=request.user)
-            created_parts = []
-            for key, label in (('THREE_DAY', '3-Day Subject-Wise'), ('WEEKLY', 'Weekly Chapter-Wise')):
-                rot = rotations.get(key)
-                if rot and rot.examination:
-                    created_parts.append(f'{label}: {rot.examination.code}')
-            if created_parts:
-                messages.success(request, 'Periodic rotation synced — ' + ' | '.join(created_parts))
-            else:
-                messages.info(request, 'Subject-Wise (3-day) and Chapter-Wise (7-day) rotations are already up to date.')
-            return redirect('administrators:daily_schedule')
-
         if form.is_valid():
             q = _save_question_from_form(form, request.user, existing_question=question)
             _log_admin(request, 'EDIT_QUESTION', 'Question', q.id)
@@ -597,6 +584,187 @@ def question_delete_view(request, question_id):
         _log_admin(request, 'DELETE_QUESTION', 'Question', qid)
         messages.success(request, f'Question #{qid} deleted.')
     return redirect(request.META.get('HTTP_REFERER') or 'administrators:question_bank')
+
+
+@admin_required
+def question_import_csv_view(request):
+    """Download sample CSV template or bulk-import validated questions from CSV."""
+    if request.GET.get('sample') == '1':
+        resp = HttpResponse(content_type='text/csv')
+        resp['Content-Disposition'] = 'attachment; filename="aarambh_question_import_sample.csv"'
+        writer = csv.writer(resp)
+        writer.writerow([
+            'exam_type', 'subject_code', 'chapter_name', 'question_type', 'difficulty',
+            'statement', 'option_a', 'option_b', 'option_c', 'option_d',
+            'correct_answer', 'explanation', 'positive_marks', 'negative_marks',
+        ])
+        writer.writerow([
+            'JEE_MAIN', 'PHY', 'Electrostatics & Capacitance', 'SINGLE_MCQ', 'MODERATE',
+            'Two point charges +q and -q are separated by distance 2a. Find the electric potential at the midpoint.',
+            'Zero', 'kq/a', '2kq/a', '-kq/a',
+            'A', 'Potential contributions +kq/a and -kq/a cancel out to zero at the midpoint.', '4', '1',
+        ])
+        return resp
+
+    if request.method != 'POST':
+        return redirect('administrators:question_bank')
+
+    csv_file = request.FILES.get('csv_file')
+    if not csv_file:
+        messages.error(request, 'Please select a CSV file to upload.')
+        return redirect('administrators:question_bank')
+
+    if csv_file.size > 2 * 1024 * 1024:
+        messages.error(request, 'CSV file must be 2 MB or smaller.')
+        return redirect('administrators:question_bank')
+
+    try:
+        raw_text = csv_file.read().decode('utf-8-sig')
+    except UnicodeDecodeError:
+        messages.error(request, 'CSV file must be UTF-8 encoded.')
+        return redirect('administrators:question_bank')
+
+    approve_now = request.POST.get('approve_immediately') == '1'
+    reader = csv.DictReader(io.StringIO(raw_text))
+    subjects_by_code = {s.code.upper(): s for s in Subject.objects.all()}
+    subjects_by_name = {s.name.lower(): s for s in Subject.objects.all()}
+
+    imported = 0
+    skipped = 0
+    skip_reasons: list[str] = []
+
+    with transaction.atomic():
+        for row_num, row in enumerate(reader, start=2):
+            if row_num > 202:
+                skip_reasons.append('Row limit (200) exceeded; remaining rows skipped.')
+                break
+
+            sub_key = (row.get('subject_code') or row.get('subject') or '').strip()
+            subject = subjects_by_code.get(sub_key.upper()) or subjects_by_name.get(sub_key.lower())
+            if not subject:
+                skipped += 1
+                skip_reasons.append(f'Row {row_num}: unknown subject "{sub_key}"')
+                continue
+
+            ch_name = (row.get('chapter_name') or '').strip()
+            chapter = (
+                Chapter.objects.filter(subject=subject, name__iexact=ch_name).first()
+                if ch_name
+                else Chapter.objects.filter(subject=subject, is_active=True).order_by('display_order').first()
+            )
+            if not chapter:
+                skipped += 1
+                skip_reasons.append(f'Row {row_num}: chapter "{ch_name}" not found under {subject.code}')
+                continue
+
+            qtype = (row.get('question_type') or 'SINGLE_MCQ').strip().upper()
+            if qtype not in dict(Question.QuestionType.choices):
+                skipped += 1
+                skip_reasons.append(f'Row {row_num}: invalid question_type "{qtype}"')
+                continue
+
+            exam_type = (row.get('exam_type') or 'JEE_MAIN').strip().upper()
+            if exam_type not in dict(Question.ExamType.choices):
+                exam_type = Question.ExamType.JEE_MAIN
+
+            difficulty = (row.get('difficulty') or 'MODERATE').strip().upper()
+            if difficulty not in dict(Question.Difficulty.choices):
+                difficulty = Question.Difficulty.MODERATE
+
+            statement = clean_ai_text(row.get('statement', ''))
+            explanation = clean_ai_text(row.get('explanation', ''))
+            passage = clean_ai_text(row.get('comprehension_passage', ''))
+            if len(statement) < 10:
+                skipped += 1
+                skip_reasons.append(f'Row {row_num}: statement is too short')
+                continue
+
+            c_hash = Question.compute_content_hash(statement, passage)
+            if Question.objects.filter(content_hash=c_hash).exists():
+                skipped += 1
+                skip_reasons.append(f'Row {row_num}: duplicate statement')
+                continue
+
+            raw_ans = (row.get('correct_answer') or '').strip()
+            if qtype == Question.QuestionType.NUMERICAL:
+                try:
+                    ans_json = {'value': float(Decimal(raw_ans)), 'tolerance': 0.02}
+                except (InvalidOperation, ValueError):
+                    skipped += 1
+                    skip_reasons.append(f'Row {row_num}: invalid numerical answer "{raw_ans}"')
+                    continue
+            elif qtype == Question.QuestionType.INTEGER:
+                try:
+                    dec = Decimal(raw_ans)
+                    if dec != dec.to_integral_value():
+                        raise ValueError('Not integer')
+                    ans_json = {'value': int(dec)}
+                except (InvalidOperation, ValueError):
+                    skipped += 1
+                    skip_reasons.append(f'Row {row_num}: invalid integer answer "{raw_ans}"')
+                    continue
+            elif qtype == Question.QuestionType.MULTI_MCQ:
+                opts = sorted({o.strip().upper() for o in raw_ans.split(',') if o.strip().upper() in {'A', 'B', 'C', 'D'}})
+                if not opts:
+                    skipped += 1
+                    skip_reasons.append(f'Row {row_num}: invalid multi-correct answer "{raw_ans}"')
+                    continue
+                ans_json = {'options': opts}
+            else:
+                opt_val = raw_ans.upper()
+                if opt_val not in {'A', 'B', 'C', 'D'}:
+                    skipped += 1
+                    skip_reasons.append(f'Row {row_num}: invalid single option "{raw_ans}"')
+                    continue
+                ans_json = {'option': opt_val}
+
+            try:
+                pos_m = Decimal(str(row.get('positive_marks') or '4'))
+                neg_m = Decimal(str(row.get('negative_marks') or '1'))
+            except (InvalidOperation, ValueError):
+                pos_m, neg_m = Decimal('4.00'), Decimal('1.00')
+
+            q = Question.objects.create(
+                exam_type=exam_type,
+                subject=subject,
+                chapter=chapter,
+                question_type=qtype,
+                difficulty=difficulty,
+                comprehension_passage=passage,
+                statement=statement,
+                correct_answer=ans_json,
+                explanation=explanation or 'Imported via CSV.',
+                positive_marks=pos_m,
+                negative_marks=neg_m,
+                source=Question.Source.MANUAL,
+                approval_status=Question.ApprovalStatus.APPROVED if approve_now else Question.ApprovalStatus.PENDING,
+                approved_by=request.user if approve_now else None,
+                approved_at=timezone.now() if approve_now else None,
+                is_active=True,
+                created_by=request.user,
+            )
+
+            if q.is_objective_options:
+                correct_set = set(ans_json.get('options', [])) if qtype == Question.QuestionType.MULTI_MCQ else {ans_json.get('option')}
+                for idx, label in enumerate(['A', 'B', 'C', 'D'], start=1):
+                    opt_txt = clean_ai_text(row.get(f'option_{label.lower()}', '')) or f'Option {label}'
+                    QuestionOption.objects.create(
+                        question=q,
+                        label=label,
+                        text=opt_txt,
+                        is_correct=label in correct_set,
+                        display_order=idx,
+                    )
+            imported += 1
+
+    _log_admin(request, 'IMPORT_QUESTIONS_CSV', 'Question', 'batch', {'imported': imported, 'skipped': skipped})
+    if imported:
+        messages.success(request, f'Imported {imported} question(s) from CSV ({skipped} skipped).')
+    else:
+        messages.warning(request, f'No questions imported ({skipped} skipped).')
+    if skip_reasons:
+        messages.info(request, ' | '.join(skip_reasons[:3]))
+    return redirect('administrators:question_bank')
 
 
 # ---- AI Question Generation & Pending Review ----
@@ -865,10 +1033,40 @@ def exam_toggle_publish_view(request, exam_id):
         if exam.exam_questions.count() == 0:
             messages.error(request, 'Cannot publish an examination with zero questions.')
             return redirect('administrators:exam_builder', exam_id=exam.id)
+        unapproved_exists = exam.exam_questions.exclude(
+            question__approval_status=Question.ApprovalStatus.APPROVED,
+            question__is_active=True,
+        ).exists()
+        if unapproved_exists:
+            messages.error(request, 'Cannot publish an examination containing unapproved or inactive questions.')
+            return redirect('administrators:exam_builder', exam_id=exam.id)
+        exam.recalculate_totals()
         exam.status = Examination.Status.PUBLISHED
     exam.save(update_fields=['status', 'updated_at'])
     _log_admin(request, 'TOGGLE_EXAM_STATUS', 'Examination', exam.id, {'status': exam.status})
     messages.success(request, f'Examination "{exam.title}" status changed to {exam.get_status_display()}.')
+    return redirect('administrators:exam_list')
+
+
+@admin_required
+@require_POST
+def exam_archive_or_delete_view(request, exam_id):
+    exam = get_object_or_404(Examination, pk=exam_id)
+    if exam.attempts.exists():
+        exam.status = Examination.Status.ARCHIVED
+        exam.is_active = False
+        exam.save(update_fields=['status', 'is_active', 'updated_at'])
+        _log_admin(request, 'ARCHIVE_EXAMINATION', 'Examination', exam.id, {'code': exam.code})
+        messages.warning(
+            request,
+            f'Examination "{exam.title}" has historical student attempts, so it was safely archived.',
+        )
+    else:
+        title = exam.title
+        code = exam.code
+        exam.delete()
+        _log_admin(request, 'DELETE_EXAMINATION', 'Examination', exam_id, {'code': code})
+        messages.success(request, f'Examination "{title}" deleted.')
     return redirect('administrators:exam_list')
 
 

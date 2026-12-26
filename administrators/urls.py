@@ -19,6 +19,7 @@ urlpatterns = [
     # Question Bank
     path('questions/', views.question_bank_view, name='question_bank'),
     path('questions/create/', views.question_create_view, name='question_create'),
+    path('questions/import-csv/', views.question_import_csv_view, name='question_import_csv'),
     path('questions/<int:question_id>/edit/', views.question_edit_view, name='question_edit'),
     path('questions/<int:question_id>/delete/', views.question_delete_view, name='question_delete'),
     # AI Engine
@@ -37,6 +38,7 @@ urlpatterns = [
     path('exams/<int:exam_id>/edit/', views.exam_edit_view, name='exam_edit'),
     path('exams/<int:exam_id>/builder/', views.exam_builder_view, name='exam_builder'),
     path('exams/<int:exam_id>/toggle-publish/', views.exam_toggle_publish_view, name='exam_toggle_publish'),
+    path('exams/<int:exam_id>/archive/', views.exam_archive_or_delete_view, name='exam_archive'),
     path('exams/<int:exam_id>/toggle-results/', views.exam_toggle_results_release_view, name='exam_toggle_results'),
     path('exams/<int:exam_id>/toggle-solutions/', views.exam_toggle_solutions_view, name='exam_toggle_solutions'),
     # Results, Leaderboards & Exports

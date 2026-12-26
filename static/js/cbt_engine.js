@@ -23,7 +23,16 @@
     let isSubmitting = false;
     let examFinished = false;
 
-    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    function getCsrfToken() {
+        const prefix = 'csrftoken=';
+        for (const part of document.cookie.split(';')) {
+            const item = part.trim();
+            if (item.startsWith(prefix)) {
+                return decodeURIComponent(item.slice(prefix.length));
+            }
+        }
+        return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    }
 
     // DOM References
     const timerEl = document.getElementById('cbt-timer');
@@ -97,7 +106,7 @@
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-CSRFToken': csrfToken,
+                    'X-CSRFToken': getCsrfToken(),
                 },
                 body: JSON.stringify({
                     exam_question_id: question.exam_question_id,
@@ -110,6 +119,9 @@
                     current_question_number: question.question_number,
                 }),
             });
+            if (!resp.ok) {
+                throw new Error(`HTTP ${resp.status}`);
+            }
             const data = await resp.json();
             if (data.expired && data.redirect_url) {
                 examFinished = true;
@@ -529,10 +541,13 @@
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-CSRFToken': csrfToken,
+                    'X-CSRFToken': getCsrfToken(),
                 },
                 body: JSON.stringify({ auto: Boolean(auto) }),
             });
+            if (!resp.ok) {
+                throw new Error(`HTTP ${resp.status}`);
+            }
             const data = await resp.json();
             if (data.redirect_url) {
                 window.location.href = data.redirect_url;
@@ -790,7 +805,7 @@
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-CSRFToken': csrfToken,
+                    'X-CSRFToken': getCsrfToken(),
                 },
                 body: JSON.stringify({ event_type: eventType }),
             });

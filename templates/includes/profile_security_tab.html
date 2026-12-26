@@ -47,39 +47,62 @@
         </form>
     </div>
 
-    <!-- Right Settings List: Instagram-style grouped telemetry rows -->
-    <div class="lg:col-span-5 saas-card overflow-hidden">
-        <div class="px-6 py-4 border-b border-slate-100">
-            <h3 class="text-sm font-bold text-navy-900">Account Privacy &amp; Telemetry</h3>
-            <p class="text-xs text-slate-500 mt-0.5">Verification status and active session metadata</p>
-        </div>
-        <div class="divide-y divide-slate-100 text-xs">
-            <div class="px-6 py-3.5 flex items-center justify-between gap-3">
+    <!-- Right Settings Column: Appearance + Account Telemetry -->
+    <div class="lg:col-span-5 space-y-6">
+        <!-- Appearance & Theme Card -->
+        <div class="saas-card overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
                 <div>
-                    <div class="font-semibold text-slate-800">Email Verification</div>
-                    <div class="text-[11px] text-slate-400 truncate">{{ user.email }}</div>
+                    <h3 class="text-sm font-bold text-navy-900">Appearance &amp; Theme</h3>
+                    <p class="text-xs text-slate-500 mt-0.5">Saved per browser across all dashboards and CBT pages</p>
                 </div>
-                {% if user.is_email_verified %}
-                    <span class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold shrink-0">Verified</span>
-                {% else %}
-                    <span class="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-semibold shrink-0">Pending</span>
-                {% endif %}
+                {% include 'includes/theme_toggle_switch.html' %}
             </div>
-            <div class="px-6 py-3.5 flex items-center justify-between gap-3">
-                <span class="font-semibold text-slate-800">Account Role</span>
-                <span class="font-semibold text-navy-900">{{ user.get_role_display }}</span>
+            <div class="p-5 grid grid-cols-2 gap-3 text-xs">
+                <label class="cursor-pointer p-3 rounded-lg border border-slate-200 bg-[#F7F9FC] hover:border-blue-500 flex items-center gap-2.5 font-semibold text-navy-900">
+                    <input type="radio" name="theme_preference" value="light" data-theme-choice class="h-4 w-4 text-[#315EFB]">
+                    <span>Light Theme</span>
+                </label>
+                <label class="cursor-pointer p-3 rounded-lg border border-slate-200 bg-[#F7F9FC] hover:border-blue-500 flex items-center gap-2.5 font-semibold text-navy-900">
+                    <input type="radio" name="theme_preference" value="dark" data-theme-choice class="h-4 w-4 text-[#315EFB]">
+                    <span>Dark Theme</span>
+                </label>
             </div>
-            <div class="px-6 py-3.5 flex items-center justify-between gap-3">
-                <span class="font-semibold text-slate-800">Handle</span>
-                <span class="font-mono font-semibold text-slate-800">@{{ user.username }}</span>
+        </div>
+
+        <div class="saas-card overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-100">
+                <h3 class="text-sm font-bold text-navy-900">Account Privacy &amp; Telemetry</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Verification status and active session metadata</p>
             </div>
-            <div class="px-6 py-3.5 flex items-center justify-between gap-3">
-                <span class="font-semibold text-slate-800">Last Sign In</span>
-                <span class="text-slate-600">{{ user.last_login|date:"d M Y, h:i A"|default:"Current session" }}</span>
-            </div>
-            <div class="px-6 py-3.5 flex items-center justify-between gap-3">
-                <span class="font-semibold text-slate-800">Member Since</span>
-                <span class="text-slate-600">{{ user.date_joined|date:"d M Y" }}</span>
+            <div class="divide-y divide-slate-100 text-xs">
+                <div class="px-6 py-3.5 flex items-center justify-between gap-3">
+                    <div>
+                        <div class="font-semibold text-slate-800">Email Verification</div>
+                        <div class="text-[11px] text-slate-400 truncate">{{ user.email }}</div>
+                    </div>
+                    {% if user.is_email_verified %}
+                        <span class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold shrink-0">Verified</span>
+                    {% else %}
+                        <span class="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-semibold shrink-0">Pending</span>
+                    {% endif %}
+                </div>
+                <div class="px-6 py-3.5 flex items-center justify-between gap-3">
+                    <span class="font-semibold text-slate-800">Account Role</span>
+                    <span class="font-semibold text-navy-900">{{ user.get_role_display }}</span>
+                </div>
+                <div class="px-6 py-3.5 flex items-center justify-between gap-3">
+                    <span class="font-semibold text-slate-800">Handle</span>
+                    <span class="font-mono font-semibold text-slate-800">@{{ user.username }}</span>
+                </div>
+                <div class="px-6 py-3.5 flex items-center justify-between gap-3">
+                    <span class="font-semibold text-slate-800">Last Sign In</span>
+                    <span class="text-slate-600">{{ user.last_login|date:"d M Y, h:i A"|default:"Current session" }}</span>
+                </div>
+                <div class="px-6 py-3.5 flex items-center justify-between gap-3">
+                    <span class="font-semibold text-slate-800">Member Since</span>
+                    <span class="text-slate-600">{{ user.date_joined|date:"d M Y" }}</span>
+                </div>
             </div>
         </div>
     </div>

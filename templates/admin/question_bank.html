@@ -4,20 +4,42 @@
 
 {% block header_actions %}
     <a href="{% url 'administrators:syllabus' %}" class="btn-secondary px-3.5 py-2 text-xs">Syllabus</a>
+    <button type="button" onclick="document.getElementById('csv-import-panel').classList.toggle('hidden')" class="btn-secondary px-3.5 py-2 text-xs">Import CSV</button>
     <a href="{% url 'administrators:ai_generator' %}" class="btn-secondary px-3.5 py-2 text-xs">AI Generator</a>
     <a href="{% url 'administrators:question_create' %}" class="btn-primary px-3.5 py-2 text-xs">+ Create Question</a>
 {% endblock %}
 
 {% block portal_content %}
 <div class="space-y-6 animate-fade-up">
-    <form method="get" class="saas-card p-4 grid sm:grid-cols-3 lg:grid-cols-8 gap-3 items-end">
+    <div id="csv-import-panel" class="hidden saas-card p-5 space-y-3 border-blue-200 bg-blue-50/30">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <h2 class="font-display text-sm font-bold text-navy-900">Bulk Import Questions via CSV</h2>
+                <p class="text-xs text-slate-600 mt-0.5">Upload UTF-8 CSV rows (max 200 per batch, 2 MB limit) with duplicate &amp; answer validation.</p>
+            </div>
+            <a href="{% url 'administrators:question_import_csv' %}?sample=1" class="text-xs font-semibold text-blue-600 hover:underline">
+                Download Sample CSV Template &rarr;
+            </a>
+        </div>
+        <form action="{% url 'administrators:question_import_csv' %}" method="post" enctype="multipart/form-data" class="flex flex-wrap items-center gap-3">
+            {% csrf_token %}
+            <input type="file" name="csv_file" accept=".csv,text/csv" required class="text-xs text-slate-700 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:bg-[#172B4D] file:text-white file:text-xs file:font-semibold file:cursor-pointer">
+            <label class="inline-flex items-center gap-1.5 text-xs text-slate-700">
+                <input type="checkbox" name="approve_immediately" value="1" class="h-4 w-4 rounded border-slate-300 text-navy-900">
+                <span>Approve immediately</span>
+            </label>
+            <button type="submit" class="btn-primary px-4 py-2 text-xs">Upload &amp; Import CSV</button>
+        </form>
+    </div>
+
+    <form method="get" class="saas-card p-4 grid sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
         <div class="lg:col-span-2">
             <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Keyword / Chapter</label>
             <input type="text" name="q" value="{{ filters.q }}" placeholder="Statement or chapter..." class="platform-input">
         </div>
         <div>
             <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Subject</label>
-            <select name="subject" class="platform-input">
+            <select name="subject" class="platform-input pr-7">
                 <option value="">All</option>
                 {% for s in subjects %}
                     <option value="{{ s.id }}" {% if filters.subject == s.id|stringformat:'s' %}selected{% endif %}>{{ s.name }}</option>
@@ -96,6 +118,11 @@
                     </div>
                     <div class="flex items-center gap-3 text-xs">
                         <span class="font-mono text-slate-500">+{{ q.positive_marks }} / -{{ q.negative_marks }}</span>
+                        <button type="button"
+                                data-preview-trigger="{{ q.id }}"
+                                class="font-semibold text-slate-600 hover:text-navy-900">
+                            Preview
+                        </button>
                         <a href="{% url 'administrators:question_edit' q.id %}" class="font-semibold text-blue-600 hover:underline">Edit</a>
                         <form action="{% url 'administrators:question_delete' q.id %}" method="post" onsubmit="return confirm('Delete or archive this question?');">
                             {% csrf_token %}
@@ -131,6 +158,44 @@
                         Correct Answer: {{ q.correct_answer }}
                     </div>
                 {% endif %}
+
+                <!-- Hidden template for Preview Drawer -->
+                <template id="q-preview-tpl-{{ q.id }}">
+                    <div class="space-y-4">
+                        <div class="flex flex-wrap items-center gap-2 text-xs">
+                            <span class="font-mono font-bold text-navy-900">#{{ q.id }}</span>
+                            <span class="px-2 py-0.5 rounded bg-slate-100 text-navy-900 font-semibold">{{ q.subject.name }} &bull; {{ q.chapter.name }}</span>
+                            <span class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-medium">{{ q.get_question_type_display }}</span>
+                            <span class="font-mono text-slate-500">+{{ q.positive_marks }} / -{{ q.negative_marks }}</span>
+                        </div>
+                        {% if q.comprehension_passage %}
+                            <div class="p-3.5 rounded-lg bg-[#F7F9FC] border border-slate-200 text-xs text-slate-700 whitespace-pre-line">{{ q.comprehension_passage }}</div>
+                        {% endif %}
+                        <div class="text-sm text-navy-900 leading-relaxed">{{ q.statement|linebreaksbr }}</div>
+                        {% if q.diagram_svg %}
+                            <div class="p-3 rounded-lg bg-[#F7F9FC] border border-slate-200 inline-block max-w-full">{{ q.diagram_svg|safe }}</div>
+                        {% endif %}
+                        {% if q.options.all %}
+                            <div class="space-y-2 text-xs">
+                                {% for opt in q.options.all %}
+                                    <div class="p-2.5 rounded-lg border {% if opt.is_correct %}bg-emerald-50 border-emerald-300 font-semibold text-emerald-900{% else %}bg-[#F7F9FC] border-slate-200 text-slate-700{% endif %}">
+                                        ({{ opt.label }}) {{ opt.text }}
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        {% else %}
+                            <div class="text-xs font-mono bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-md px-3 py-2">
+                                Correct Answer: {{ q.correct_answer }}
+                            </div>
+                        {% endif %}
+                        <div class="p-3.5 rounded-lg bg-blue-50/60 border border-blue-200 text-xs text-slate-800 leading-relaxed">
+                            <strong class="text-navy-900">Explanation:</strong> {{ q.explanation|default:"No explanation recorded." }}
+                        </div>
+                        <div class="pt-2 flex justify-end">
+                            <a href="{% url 'administrators:question_edit' q.id %}" class="btn-primary px-4 py-2 text-xs">Edit Question</a>
+                        </div>
+                    </div>
+                </template>
             </div>
         {% empty %}
             <div class="saas-card p-10 text-center text-sm text-slate-500">
@@ -140,4 +205,47 @@
     </div>
     {% include 'includes/pagination.html' %}
 </div>
+
+<!-- Slide-over Question Preview Drawer -->
+<div id="q-preview-drawer" class="hidden fixed inset-0 z-50 flex justify-end bg-slate-950/60 backdrop-blur-[1px]">
+    <div class="w-full max-w-lg bg-white h-full overflow-y-auto p-6 shadow-2xl border-l border-slate-200 space-y-4 animate-scale-in">
+        <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+            <h3 class="font-display text-base font-bold text-navy-900">Question Preview</h3>
+            <button type="button" id="btn-close-q-preview" aria-label="Close question preview" class="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:text-navy-900">&times;</button>
+        </div>
+        <div id="q-preview-body"></div>
+    </div>
+</div>
+<script>
+(function () {
+    const drawer = document.getElementById('q-preview-drawer');
+    const body = document.getElementById('q-preview-body');
+    const closeBtn = document.getElementById('btn-close-q-preview');
+
+    function closeDrawer() {
+        drawer?.classList.add('hidden');
+    }
+
+    document.querySelectorAll('[data-preview-trigger]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const qid = btn.getAttribute('data-preview-trigger');
+            const tpl = document.getElementById(`q-preview-tpl-${qid}`);
+            if (!tpl || !drawer || !body) return;
+            body.innerHTML = tpl.innerHTML;
+            drawer.classList.remove('hidden');
+            if (window.MathJax && window.MathJax.typesetPromise) {
+                window.MathJax.typesetPromise([body]).catch(() => {});
+            }
+        });
+    });
+
+    closeBtn?.addEventListener('click', closeDrawer);
+    drawer?.addEventListener('click', (e) => {
+        if (e.target === drawer) closeDrawer();
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeDrawer();
+    });
+})();
+</script>
 {% endblock %}

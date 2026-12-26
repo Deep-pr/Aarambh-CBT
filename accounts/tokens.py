@@ -1,3 +1,4 @@
+from email.utils import make_msgid
 import socket
 from django.conf import settings
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
@@ -81,6 +82,8 @@ def send_verification_email(request, user) -> None:
         body=text_body,
         from_email=settings.DEFAULT_FROM_EMAIL,
         to=[user.email],
+        reply_to=[settings.EMAIL_HOST_USER] if getattr(settings, 'EMAIL_HOST_USER', '') else None,
+        headers={'Message-ID': make_msgid(domain='gmail.com')},
     )
     msg.attach_alternative(html_body, 'text/html')
     msg.send(fail_silently=False)

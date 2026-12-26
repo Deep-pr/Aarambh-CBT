@@ -634,3 +634,41 @@ class JEEMockPlatformSecurityAndWorkflowTests(TestCase):
         self.assertIn('id="section-chapter-tests"', chp_html)
         self.assertNotIn('id="section-daily-tests"', chp_html)
         self.assertNotIn('id="section-subject-tests"', chp_html)
+
+    def test_shuffle_questions_option_sanitization_and_duplicate_submission_safety(self):
+        self.exam.shuffle_questions = True
+        self.exam.save(update_fields=['shuffle_questions'])
+
+        c = Client()
+        c.force_login(self.student_a)
+        c.post(reverse('examinations:start', args=[self.exam.id]), {'agree_instructions': '1'})
+        attempt = ExaminationAttempt.objects.get(student=self.student_a, examination=self.exam)
+
+        # Deterministic shuffle across reloads for the same attempt UUID
+        from examinations.services import serialize_exam_for_student
+
+        p1 = serialize_exam_for_student(attempt)['questions']
+        p2 = serialize_exam_for_student(attempt)['questions']
+        self.assertEqual([q['exam_question_id'] for q in p1], [q['exam_question_id'] for q in p2])
+        html1 = c.get(reverse('examinations:interface', args=[attempt.id])).content.decode('utf-8')
+        html2 = c.get(reverse('examinations:interface', args=[attempt.id])).content.decode('utf-8')
+        self.assertIn('exam-payload-data', html1)
+        self.assertEqual(
+            html1.split('id="exam-payload-data" type="application/json">')[1].split('</script>')[0],
+            html2.split('id="exam-payload-data" type="application/json">')[1].split('</script>')[0],
+        )
+
+        # Tampered/non-existent option labels (e.g., 'Z') are stripped cleanly on backend save
+        save_resp = c.post(
+            reverse('examinations:api_save', args=[attempt.id]),
+            json.dumps({'exam_question_id': self.eq1.id, 'selected_options': ['Z', 'B']}),
+            content_type='application/json',
+        )
+        self.assertEqual(save_resp.status_code, 200)
+        ans = attempt.answers.get(exam_question=self.eq1)
+        self.assertEqual(ans.selected_options, ['B'])
+
+        # Duplicate manual submission does not raise or create duplicate ExaminationResult rows
+        c.post(reverse('examinations:submit', args=[attempt.id]), json.dumps({'auto': False}), content_type='application/json')
+        c.post(reverse('examinations:submit', args=[attempt.id]), json.dumps({'auto': False}), content_type='application/json')
+        self.assertEqual(ExaminationResult.objects.filter(attempt=attempt).count(), 1)

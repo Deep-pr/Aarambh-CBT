@@ -19,34 +19,36 @@
     </div>
     {% if attempts %}
         <div class="overflow-x-auto">
-            <table class="w-full text-sm text-left table-pro">
+            <table class="w-full text-xs text-left table-pro">
                 <thead>
                     <tr>
-                        <th class="px-6 py-3">Examination</th>
-                        <th class="px-6 py-3">Exam Type</th>
-                        <th class="px-6 py-3">Format</th>
-                        <th class="px-6 py-3">Started At</th>
-                        <th class="px-6 py-3">Submitted At</th>
-                        <th class="px-6 py-3">Status</th>
-                        <th class="px-6 py-3 text-right">Actions</th>
+                        <th class="px-3 py-3">Examination</th>
+                        <th class="px-2.5 py-3">Track</th>
+                        <th class="px-2.5 py-3">Session Timing</th>
+                        <th class="px-2.5 py-3">Status</th>
+                        <th class="px-3 py-3 text-right">Actions</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-200 text-xs sm:text-sm">
+                <tbody class="divide-y divide-slate-200 text-xs">
                     {% for att in attempts %}
                         <tr>
-                            <td class="px-6 py-3.5 font-semibold text-navy-900">{{ att.examination.title }}</td>
-                            <td class="px-6 py-3.5 text-slate-600">{{ att.examination.get_exam_type_display }}</td>
-                            <td class="px-6 py-3.5 text-slate-600">{{ att.examination.get_test_category_display }}</td>
-                            <td class="px-6 py-3.5 text-slate-500 text-xs font-mono">{{ att.started_at|date:"d M Y, h:i A" }}</td>
-                            <td class="px-6 py-3.5 text-slate-500 text-xs font-mono">{{ att.submitted_at|date:"d M Y, h:i A"|default:"—" }}</td>
-                            <td class="px-6 py-3.5">
+                            <td class="px-3 py-3 font-semibold text-navy-900">
+                                <div>{{ att.examination.title }}</div>
+                                <div class="text-[11px] font-normal text-slate-500 mt-0.5">{{ att.examination.get_test_category_display }}</div>
+                            </td>
+                            <td class="px-2.5 py-3 text-slate-600 whitespace-nowrap">{{ att.examination.get_exam_type_display }}</td>
+                            <td class="px-2.5 py-3 text-slate-500 font-mono text-[11px]">
+                                <div>Start: {{ att.started_at|date:"d M, H:i" }}</div>
+                                <div>Sub: {{ att.submitted_at|date:"d M, H:i"|default:"—" }}</div>
+                            </td>
+                            <td class="px-2.5 py-3 whitespace-nowrap">
                                 {% if att.status == 'IN_PROGRESS' %}
-                                    <span class="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">In Progress</span>
+                                    <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">In Progress</span>
                                 {% else %}
-                                    <span class="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">{{ att.get_status_display }}</span>
+                                    <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">{{ att.get_status_display }}</span>
                                 {% endif %}
                             </td>
-                            <td class="px-6 py-3.5 text-right space-x-2.5 whitespace-nowrap">
+                            <td class="px-3 py-3 text-right space-x-2 whitespace-nowrap">
                                 {% if att.status == 'IN_PROGRESS' %}
                                     <a href="{% url 'examinations:interface' att.id %}" class="btn-primary px-3 py-1.5 text-xs">Resume</a>
                                 {% else %}

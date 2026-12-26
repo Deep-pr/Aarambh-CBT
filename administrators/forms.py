@@ -1,3 +1,4 @@
+from decimal import Decimal, InvalidOperation
 from django import forms
 from ai_engine.models import DailyQuestionSchedule
 from examinations.models import Examination, ExaminationSection
@@ -73,6 +74,57 @@ class QuestionForm(forms.ModelForm):
             'explanation': forms.Textarea(attrs={'rows': 3}),
         }
 
+    def clean(self):
+        cleaned = super().clean()
+        subject = cleaned.get('subject')
+        chapter = cleaned.get('chapter')
+        topic = cleaned.get('topic')
+        qtype = cleaned.get('question_type')
+
+        if subject and chapter and chapter.subject_id != subject.id:
+            self.add_error('chapter', 'Selected chapter does not belong to the chosen subject.')
+        if chapter and topic and topic.chapter_id != chapter.id:
+            self.add_error('topic', 'Selected topic does not belong to the chosen chapter.')
+
+        if qtype in {Question.QuestionType.COMPREHENSION, Question.QuestionType.PARAGRAPH}:
+            if not (cleaned.get('comprehension_passage') or '').strip():
+                self.add_error('comprehension_passage', 'A passage is required for Comprehension/Paragraph questions.')
+
+        if qtype in {
+            Question.QuestionType.SINGLE_MCQ,
+            Question.QuestionType.MULTI_MCQ,
+            Question.QuestionType.MATCH,
+            Question.QuestionType.ASSERTION_REASON,
+            Question.QuestionType.COMPREHENSION,
+            Question.QuestionType.PARAGRAPH,
+        }:
+            for field_name, label in (('option_a', 'A'), ('option_b', 'B'), ('option_c', 'C'), ('option_d', 'D')):
+                if not (cleaned.get(field_name) or '').strip():
+                    self.add_error(field_name, f'Option {label} text is required for this question type.')
+            if qtype == Question.QuestionType.MULTI_MCQ and not cleaned.get('correct_multi_options'):
+                self.add_error('correct_multi_options', 'Select at least one correct option for Multiple Correct MCQ.')
+            if qtype == Question.QuestionType.MATCH:
+                col_a = [l.strip() for l in (cleaned.get('match_column_a') or '').splitlines() if l.strip()]
+                col_b = [l.strip() for l in (cleaned.get('match_column_b') or '').splitlines() if l.strip()]
+                if not col_a or not col_b:
+                    self.add_error('match_column_a', 'Provide both Column I and Column II items for Match the Following.')
+        elif qtype == Question.QuestionType.NUMERICAL:
+            raw_val = (cleaned.get('correct_numerical_value') or '').strip()
+            try:
+                Decimal(raw_val)
+            except (InvalidOperation, ValueError):
+                self.add_error('correct_numerical_value', 'Enter a valid decimal number for Numerical Value questions.')
+        elif qtype == Question.QuestionType.INTEGER:
+            raw_val = (cleaned.get('correct_numerical_value') or '').strip()
+            try:
+                dec = Decimal(raw_val)
+                if dec != dec.to_integral_value():
+                    self.add_error('correct_numerical_value', 'Integer Type questions require a whole integer answer.')
+            except (InvalidOperation, ValueError):
+                self.add_error('correct_numerical_value', 'Enter a valid integer value.')
+
+        return cleaned
+
 
 class AIGenerationForm(forms.Form):
     exam_type = forms.ChoiceField(choices=[
@@ -122,6 +174,18 @@ class ExaminationForm(forms.ModelForm):
             'scheduled_end': forms.DateTimeInput(attrs={'type': 'datetime-local'}),
         }
 
+    def clean(self):
+        cleaned = super().clean()
+        subject = cleaned.get('subject')
+        chapter = cleaned.get('chapter')
+        start = cleaned.get('scheduled_start')
+        end = cleaned.get('scheduled_end')
+        if subject and chapter and chapter.subject_id != subject.id:
+            self.add_error('chapter', 'Selected chapter does not belong to the chosen subject.')
+        if start and end and end <= start:
+            self.add_error('scheduled_end', 'Scheduled end time must be after the scheduled start time.')
+        return cleaned
+
 
 class ExaminationSectionForm(forms.ModelForm):
     class Meta:
@@ -168,4 +232,8 @@ class DailyScheduleForm(forms.ModelForm):
             'auto_create_daily_draft_exam',
             'auto_publish_daily_test',
         ]
+        widgets = {
+            'exam_rotation': forms.Select(attrs={'class': 'platform-input w-full'}),
+            'questions_per_subject': forms.NumberInput(attrs={'class': 'platform-input w-full', 'min': 1, 'max': 15}),
+        }
 

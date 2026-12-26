@@ -1,4 +1,5 @@
 from datetime import timedelta
+import random
 from django.db import transaction
 from django.utils import timezone
 from scoring.engine import evaluate_attempt
@@ -94,6 +95,20 @@ def serialize_exam_for_student(attempt: ExaminationAttempt) -> dict:
         .prefetch_related('question__options')
         .order_by('question_number')
     )
+    if exam.shuffle_questions and len(exam_questions) > 1:
+        rng = random.Random(attempt.id.int)
+        by_section: dict[int, list] = {}
+        for eq in exam_questions:
+            by_section.setdefault(eq.section_id, []).append(eq)
+        shuffled_questions = []
+        for sec in sections:
+            group = by_section.pop(sec.id, [])
+            rng.shuffle(group)
+            shuffled_questions.extend(group)
+        for leftover in by_section.values():
+            rng.shuffle(leftover)
+            shuffled_questions.extend(leftover)
+        exam_questions = shuffled_questions
     answers_map = {
         ans.exam_question_id: ans
         for ans in attempt.answers.all()
@@ -191,61 +206,70 @@ def save_student_response(
     clear_response: bool = False,
     current_question_number: int | None = None,
 ) -> dict:
-    """Persist student response and palette status atomically in the database."""
-    if attempt.status != ExaminationAttempt.Status.IN_PROGRESS:
-        return {'status': attempt.status, 'submitted': True, 'remaining_seconds': 0}
+    """Persist student response and palette status atomically with row-level locking."""
+    with transaction.atomic():
+        locked_attempt = ExaminationAttempt.objects.select_for_update().get(pk=attempt.pk)
+        if locked_attempt.status != ExaminationAttempt.Status.IN_PROGRESS:
+            return {'status': locked_attempt.status, 'submitted': True, 'remaining_seconds': 0}
 
-    if attempt.is_expired:
-        receipt = finalize_attempt(attempt, auto_submitted=True)
-        return {'expired': True, 'submitted': True, 'receipt': receipt}
+        if locked_attempt.is_expired:
+            receipt = finalize_attempt(locked_attempt, auto_submitted=True)
+            return {'expired': True, 'submitted': True, 'receipt': receipt}
 
-    answer = StudentAnswer.objects.select_related('exam_question__question').get(
-        attempt=attempt,
-        exam_question_id=exam_question_id,
-    )
+        answer = (
+            StudentAnswer.objects.select_for_update()
+            .select_related('exam_question__question')
+            .prefetch_related('exam_question__question__options')
+            .get(attempt=locked_attempt, exam_question_id=exam_question_id)
+        )
 
-    if clear_response:
-        answer.selected_options = []
-        answer.numerical_answer = ''
-        answer.is_marked_for_review = False
-        answer.answered_at = None
-        answer.palette_status = StudentAnswer.PaletteStatus.NOT_ANSWERED
-    elif visit_only:
-        if answer.palette_status == StudentAnswer.PaletteStatus.NOT_VISITED:
-            answer.palette_status = StudentAnswer.PaletteStatus.NOT_ANSWERED
-    else:
-        q = answer.exam_question.question
-        if q.is_objective_options:
-            clean_opts = []
-            if selected_options:
-                clean_opts = sorted({str(o).strip().upper() for o in selected_options if str(o).strip()})
-                if q.question_type != q.QuestionType.MULTI_MCQ and len(clean_opts) > 1:
-                    clean_opts = [clean_opts[0]]
-            answer.selected_options = clean_opts
-            answer.numerical_answer = ''
-        else:
+        if clear_response:
             answer.selected_options = []
-            answer.numerical_answer = str(numerical_answer or '').strip()[:64]
+            answer.numerical_answer = ''
+            answer.is_marked_for_review = False
+            answer.answered_at = None
+            answer.palette_status = StudentAnswer.PaletteStatus.NOT_ANSWERED
+        elif visit_only:
+            if answer.palette_status == StudentAnswer.PaletteStatus.NOT_VISITED:
+                answer.palette_status = StudentAnswer.PaletteStatus.NOT_ANSWERED
+        else:
+            q = answer.exam_question.question
+            if q.is_objective_options:
+                allowed_labels = {opt.label.upper() for opt in q.options.all()} or {'A', 'B', 'C', 'D'}
+                clean_opts = []
+                if selected_options:
+                    clean_opts = sorted({
+                        str(o).strip().upper()
+                        for o in selected_options
+                        if str(o).strip().upper() in allowed_labels
+                    })
+                    if q.question_type != q.QuestionType.MULTI_MCQ and len(clean_opts) > 1:
+                        clean_opts = [clean_opts[0]]
+                answer.selected_options = clean_opts
+                answer.numerical_answer = ''
+            else:
+                answer.selected_options = []
+                answer.numerical_answer = str(numerical_answer or '').strip()[:64]
 
-        answer.is_marked_for_review = bool(is_marked_for_review)
-        has_resp = bool(answer.selected_options) or bool(answer.numerical_answer)
-        answer.palette_status = compute_palette_status(has_resp, answer.is_marked_for_review, visited=True)
-        answer.answered_at = timezone.now() if has_resp else None
+            answer.is_marked_for_review = bool(is_marked_for_review)
+            has_resp = bool(answer.selected_options) or bool(answer.numerical_answer)
+            answer.palette_status = compute_palette_status(has_resp, answer.is_marked_for_review, visited=True)
+            answer.answered_at = timezone.now() if has_resp else None
 
-    if time_spent_delta and time_spent_delta > 0:
-        answer.time_spent_seconds += min(int(time_spent_delta), 3600)
+        if time_spent_delta and time_spent_delta > 0:
+            answer.time_spent_seconds += min(int(time_spent_delta), 3600)
 
-    answer.save()
+        answer.save()
 
-    if current_question_number:
-        attempt.current_question_number = int(current_question_number)
-    attempt.save(update_fields=['current_question_number', 'last_activity_at', 'updated_at'])
+        if current_question_number:
+            locked_attempt.current_question_number = int(current_question_number)
+        locked_attempt.save(update_fields=['current_question_number', 'last_activity_at', 'updated_at'])
 
     return {
         'saved': True,
         'exam_question_id': exam_question_id,
         'palette_status': answer.palette_status,
-        'remaining_seconds': attempt.remaining_seconds,
+        'remaining_seconds': locked_attempt.remaining_seconds,
     }
 
 

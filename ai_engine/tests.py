@@ -252,3 +252,16 @@ class AIEngineValidationTests(TestCase):
         self.assertIn('chapter_refresh_iso', ctx)
         self.assertEqual(PeriodicTestRotation.objects.filter(is_current=True, cadence='THREE_DAY').count(), 1)
         self.assertEqual(PeriodicTestRotation.objects.filter(is_current=True, cadence='WEEKLY').count(), 1)
+
+    def test_clean_ai_text_strips_html_tags_and_literal_newlines_preserving_latex(self):
+        from ai_engine.validator import clean_ai_text
+
+        cleaned = clean_ai_text(
+            r'Consider <i>Bacillus thuringiensis</i> with $x < y$ and $\nu = 5$.\n1. Next line'
+        )
+        self.assertNotIn('<i>', cleaned)
+        self.assertNotIn('</i>', cleaned)
+        self.assertIn('Bacillus thuringiensis', cleaned)
+        self.assertIn('$x < y$', cleaned)
+        self.assertIn(r'$\nu = 5$.', cleaned)
+        self.assertIn('\n1. Next line', cleaned)

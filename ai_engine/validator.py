@@ -10,6 +10,19 @@ ALLOWED_SVG_TAGS = {
 }
 
 
+def clean_ai_text(raw_text: Any) -> str:
+    """Normalize accidental inline HTML tags, markdown emphasis wrappers, and double-escaped newlines while preserving LaTeX macros."""
+    text = str(raw_text or '').strip()
+    if not text:
+        return ''
+    text = re.sub(r'<br\s*/?>', '\n', text, flags=re.IGNORECASE)
+    text = re.sub(r'</?(?:i|em|b|strong|u)\b[^>]*>', '', text, flags=re.IGNORECASE)
+    text = re.sub(r'\*\*(.+?)\*\*', r'\1', text)
+    text = re.sub(r'(?<![\w*])\*(?=\S)([^*\n]+?)(?<=\S)\*(?![\w*])', r'\1', text)
+    text = re.sub(r'\\n(?![a-zA-Z])', '\n', text)
+    return text.strip()
+
+
 def sanitize_svg(raw_svg: str) -> str:
     """
     Validate and sanitize inline SVG diagrams so only safe geometric/text vector
@@ -67,16 +80,16 @@ def validate_generated_question(
     if not isinstance(raw, dict):
         return False, None, 'Question entry must be a JSON object.'
 
-    statement = str(raw.get('statement', '')).strip()
+    statement = clean_ai_text(raw.get('statement', ''))
     if len(statement) < 12:
         return False, None, 'Question statement is missing or too short.'
 
-    passage = str(raw.get('comprehension_passage', '') or '').strip()
+    passage = clean_ai_text(raw.get('comprehension_passage', ''))
     if expected_question_type in {Question.QuestionType.COMPREHENSION, Question.QuestionType.PARAGRAPH}:
         if len(passage) < 20:
             return False, None, 'Comprehension/Paragraph question requires a non-empty passage.'
 
-    explanation = str(raw.get('explanation', '') or '').strip()
+    explanation = clean_ai_text(raw.get('explanation', ''))
     if len(explanation) < 10:
         return False, None, 'Detailed explanation is required.'
 
@@ -102,7 +115,7 @@ def validate_generated_question(
             if not isinstance(opt, dict):
                 return False, None, f'Option #{idx} must be an object.'
             label = str(opt.get('label', '')).strip().upper()
-            text = str(opt.get('text', '')).strip()
+            text = clean_ai_text(opt.get('text', ''))
             if label not in VALID_LABELS or label in seen_labels:
                 return False, None, f'Invalid or duplicate option label: {label!r}.'
             if not text:

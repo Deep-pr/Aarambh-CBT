@@ -6,21 +6,10 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 load_dotenv(BASE_DIR / '.env', override=True)
 
-SECRET_KEY = os.getenv(
-    'DJANGO_SECRET_KEY',
-    'django-insecure-dev-only-jee-mock-platform-key-change-in-prod',
-)
-
-DEBUG = os.getenv('DJANGO_DEBUG', 'True').lower() in ('1', 'true', 'yes')
-
-ALLOWED_HOSTS = [
-    h.strip()
-    for h in os.getenv('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
-    if h.strip()
-]
-if DEBUG and '*' not in ALLOWED_HOSTS:
-    ALLOWED_HOSTS.append('*')
-SITE_BASE_URL = os.getenv('SITE_BASE_URL', '').strip().rstrip('/')
+SECRET_KEY = 'dev-jee-mock-platform-local-secret-key-982341'
+DEBUG = True
+ALLOWED_HOSTS = ['localhost', '127.0.0.1', 'testserver', '*']
+SITE_BASE_URL = ''
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -69,25 +58,24 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'config.wsgi.application'
 
-DB_ENGINE = os.getenv('DB_ENGINE', 'sqlite3').lower()
-if DB_ENGINE == 'postgresql':
-    DATABASES = {
-        'default': {
-            'ENGINE': 'django.db.backends.postgresql',
-            'NAME': os.getenv('DB_NAME', 'jee_mock_db'),
-            'USER': os.getenv('DB_USER', 'postgres'),
-            'PASSWORD': os.getenv('DB_PASSWORD', ''),
-            'HOST': os.getenv('DB_HOST', 'localhost'),
-            'PORT': os.getenv('DB_PORT', '5432'),
-        }
+DATABASES = {
+    'default': {
+        'ENGINE': 'django.db.backends.sqlite3',
+        'NAME': BASE_DIR / 'db.sqlite3',
     }
-else:
-    DATABASES = {
-        'default': {
-            'ENGINE': 'django.db.backends.sqlite3',
-            'NAME': BASE_DIR / 'db.sqlite3',
-        }
-    }
+}
+
+# Example PostgreSQL configuration for production upgrades:
+# DATABASES = {
+#     'default': {
+#         'ENGINE': 'django.db.backends.postgresql',
+#         'NAME': 'jee_mock_db',
+#         'USER': 'postgres',
+#         'PASSWORD': 'your-db-password',
+#         'HOST': 'localhost',
+#         'PORT': '5432',
+#     }
+# }
 
 AUTH_USER_MODEL = 'accounts.User'
 
@@ -99,7 +87,7 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 LANGUAGE_CODE = 'en-us'
-TIME_ZONE = os.getenv('TIME_ZONE', 'Asia/Kolkata')
+TIME_ZONE = 'Asia/Kolkata'
 USE_I18N = True
 USE_TZ = True
 
@@ -116,57 +104,40 @@ LOGIN_URL = '/auth/login/'
 LOGIN_REDIRECT_URL = '/'
 LOGOUT_REDIRECT_URL = '/auth/login/'
 
-# Security hardening
+# Security settings
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 CSRF_COOKIE_HTTPONLY = False  # Needed for Fetch API CSRF token reading via cookie or meta tag
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = 'Lax'
 CSRF_COOKIE_SAMESITE = 'Lax'
 X_FRAME_OPTIONS = 'DENY'
-_env_csrf_origins = [
-    o.strip()
-    for o in os.getenv('DJANGO_CSRF_TRUSTED_ORIGINS', '').split(',')
-    if o.strip()
-]
-_derived_https_origins = [
-    f'https://{h}'
-    for h in ALLOWED_HOSTS
-    if h not in ('*', 'localhost', '127.0.0.1', 'testserver') and not h.startswith('.')
-]
-CSRF_TRUSTED_ORIGINS = list(dict.fromkeys([
-    *_env_csrf_origins,
-    *([SITE_BASE_URL] if SITE_BASE_URL else []),
-    *_derived_https_origins,
-]))
+CSRF_TRUSTED_ORIGINS = []
+CSRF_FAILURE_VIEW = 'accounts.views.csrf_failure_view'
 
-# AI Provider Settings (Environment-driven, never exposed to client templates)
-AI_PROVIDER = os.getenv('AI_PROVIDER', 'mock').lower()
-AI_API_KEY = os.getenv('AI_API_KEY', '')
-AI_MODEL = os.getenv('AI_MODEL', 'gemini-3.5-flash-lite')
+# AI Provider Settings (API key loaded from .env)
+AI_PROVIDER = 'gemini'
+AI_API_KEY = os.getenv('AI_API_KEY', '').strip()
+AI_MODEL = 'gemini-3.5-flash-lite'
 AI_FALLBACK_MODELS = [
-    m.strip()
-    for m in os.getenv('AI_FALLBACK_MODELS', 'gemini-3.8-flash,gemini-3.5-flash,gemini-flash-latest,gemini-flash-lite-latest').split(',')
-    if m.strip()
+    'gemini-3.8-flash',
+    'gemini-3.5-flash',
+    'gemini-flash-latest',
+    'gemini-flash-lite-latest',
 ]
-AI_FALLBACK_PROVIDER = os.getenv('AI_FALLBACK_PROVIDER', '').lower()
-AI_FALLBACK_API_KEY = os.getenv('AI_FALLBACK_API_KEY', '')
-AI_BASE_URL = os.getenv('AI_BASE_URL', '')
-AI_TIMEOUT_SECONDS = int(os.getenv('AI_TIMEOUT_SECONDS', '60'))
-AI_RATE_LIMIT_PER_MINUTE = int(os.getenv('AI_RATE_LIMIT_PER_MINUTE', '10'))
+AI_FALLBACK_PROVIDER = ''
+AI_FALLBACK_API_KEY = ''
+AI_BASE_URL = ''
+AI_TIMEOUT_SECONDS = 60
+AI_RATE_LIMIT_PER_MINUTE = 10
 
-# Email Verification & Mailer Settings
-EMAIL_BACKEND = os.getenv('EMAIL_BACKEND', 'django.core.mail.backends.console.EmailBackend').strip()
-EMAIL_HOST = os.getenv('EMAIL_HOST', 'smtp.gmail.com').strip()
-EMAIL_PORT = int(os.getenv('EMAIL_PORT', '587'))
-EMAIL_USE_SSL = os.getenv('EMAIL_USE_SSL', 'False').lower() in ('1', 'true', 'yes')
-EMAIL_USE_TLS = False if EMAIL_USE_SSL else os.getenv('EMAIL_USE_TLS', 'True').lower() in ('1', 'true', 'yes')
-EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '').strip()
+# Email Verification & SMTP Settings
+EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+EMAIL_HOST = 'smtp.gmail.com'
+EMAIL_PORT = 587
+EMAIL_USE_TLS = True
+EMAIL_USE_SSL = False
+EMAIL_HOST_USER = 'futureflux24@gmail.com'
 EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '').replace(' ', '').strip()
-_raw_from_email = os.getenv('DEFAULT_FROM_EMAIL', '').strip()
-if _raw_from_email and not (EMAIL_HOST_USER and _raw_from_email.endswith('@aarambhcbt.local>')):
-    DEFAULT_FROM_EMAIL = _raw_from_email
-elif EMAIL_HOST_USER:
-    DEFAULT_FROM_EMAIL = f'Aarambh CBT <{EMAIL_HOST_USER}>'
-else:
-    DEFAULT_FROM_EMAIL = 'Aarambh CBT <noreply@aarambhcbt.local>'
-EMAIL_VERIFICATION_TIMEOUT_HOURS = int(os.getenv('EMAIL_VERIFICATION_TIMEOUT_HOURS', '24'))
+DEFAULT_FROM_EMAIL = 'Aarambh CBT <futureflux24@gmail.com>'
+EMAIL_TIMEOUT = 15
+EMAIL_VERIFICATION_TIMEOUT_HOURS = 24

@@ -164,3 +164,97 @@ class EmailVerificationFlowTests(TestCase):
 
         user.refresh_from_db()
         self.assertTrue(user.check_password('NewStrongPass@2027'))
+
+    def test_logout_csrf_sync_and_graceful_stale_csrf_handling(self):
+        user = User.objects.create_user(
+            username='logout_tester',
+            email='logout.tester@example.com',
+            password='StrongPass@2027',
+            role=User.Role.STUDENT,
+            is_email_verified=True,
+        )
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(user)
+        client.get(reverse('students:dashboard'))
+        cookie_token = client.cookies['csrftoken'].value
+
+        # Submitting with a stale CSRF token does not crash with a raw 403 and does NOT log out via CSRF
+        stale_resp = client.post(reverse('accounts:logout'), {'csrfmiddlewaretoken': 'A' * 64})
+        self.assertRedirects(stale_resp, reverse('home'), fetch_redirect_response=False)
+        self.assertIn('_auth_user_id', client.session)
+
+        # Submitting with the live csrftoken cookie logs out cleanly
+        ok_resp = client.post(reverse('accounts:logout'), {'csrfmiddlewaretoken': cookie_token})
+        self.assertRedirects(ok_resp, reverse('accounts:login'))
+        self.assertNotIn('_auth_user_id', client.session)
+
+        # Already-logged-out stale tab clicking logout redirects cleanly to login
+        anon_stale = client.post(reverse('accounts:logout'), {'csrfmiddlewaretoken': 'B' * 64})
+        self.assertRedirects(anon_stale, reverse('accounts:login'))
+
+    def test_edit_email_while_verifying_updates_account_invalidates_old_link_and_sends_new(self):
+        existing = User.objects.create_user(
+            username='taken_owner',
+            email='already.taken@example.com',
+            password='StrongPass@2027',
+            role=User.Role.STUDENT,
+            is_email_verified=True,
+        )
+        self.assertTrue(existing.is_email_verified)
+
+        client = Client()
+        client.post(reverse('accounts:register'), {
+            'username': 'typo_student',
+            'first_name': 'Karan',
+            'last_name': 'Patel',
+            'email': 'karan.typo@example.com',
+            'phone': '9876543299',
+            'target_exam': 'JEE_MAIN',
+            'target_year': 2027,
+            'institution': 'Apex',
+            'city': 'Surat',
+            'state': 'Gujarat',
+            'password1': 'StrongPass@2027',
+            'password2': 'StrongPass@2027',
+        })
+        self.assertEqual(len(mail.outbox), 1)
+        old_match = re.search(r'(/auth/verify/[^\s"<]+)', mail.outbox[0].body)
+        self.assertIsNotNone(old_match)
+        old_verify_url = old_match.group(1)
+
+        # Pending page exposes Edit Email capability
+        pending_html = client.get(reverse('accounts:verification_pending')).content.decode('utf-8')
+        self.assertIn('Edit Email', pending_html)
+
+        # Attempting to switch to an email already owned by another account is rejected
+        dup_resp = client.post(
+            reverse('accounts:resend_verification'),
+            {'email': 'already.taken@example.com'},
+            follow=True,
+        )
+        self.assertContains(dup_resp, 'already exists')
+        user = User.objects.get(username='typo_student')
+        self.assertEqual(user.email, 'karan.typo@example.com')
+
+        # Updating to a valid unused email immediately updates DB, invalidates old link, and mails new link
+        ok_resp = client.post(
+            reverse('accounts:resend_verification'),
+            {'email': 'karan.fixed@example.com'},
+            follow=True,
+        )
+        self.assertContains(ok_resp, 'Email updated to karan.fixed@example.com')
+        user.refresh_from_db()
+        self.assertEqual(user.email, 'karan.fixed@example.com')
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertEqual(mail.outbox[1].to, ['karan.fixed@example.com'])
+
+        # Old link sent to typo email must no longer verify
+        self.assertEqual(Client().get(old_verify_url).status_code, 400)
+
+        # New link verifies cleanly and auto-logs in the waiting browser session
+        new_match = re.search(r'(/auth/verify/[^\s"<]+)', mail.outbox[1].body)
+        self.assertIsNotNone(new_match)
+        self.assertEqual(Client().get(new_match.group(1)).status_code, 200)
+        status_json = client.get(reverse('accounts:verification_status')).json()
+        self.assertTrue(status_json['verified'])
+        self.assertEqual(status_json['redirect_url'], reverse('students:dashboard'))

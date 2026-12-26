@@ -3,6 +3,8 @@ import time
 from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -10,6 +12,7 @@ from django.utils import timezone
 from django.utils.encoding import force_str
 from django.utils.http import urlsafe_base64_decode
 from django.views.decorators.http import require_GET, require_POST
+from django.views.csrf import csrf_failure as default_csrf_failure
 from .forms import PlatformLoginForm, StudentRegistrationForm
 from .models import User
 from .tokens import email_verification_token, send_verification_email
@@ -87,11 +90,18 @@ def verification_pending_view(request):
     if request.user.is_authenticated and (request.user.is_admin_user or request.user.is_email_verified):
         return home_redirect_view(request)
 
+    pending_uid = request.session.get('pending_verify_uid')
+    pending_user = User.objects.filter(pk=pending_uid, is_active=True).first() if pending_uid else None
+    if pending_user and pending_user.is_student and not pending_user.is_email_verified:
+        request.session['pending_verify_email'] = pending_user.email
+
     pending_email = request.session.get('pending_verify_email', '')
-    pending_can_auto_redirect = bool(request.session.get('pending_verify_uid'))
+    pending_can_auto_redirect = bool(pending_user)
+    pending_can_edit_email = bool(pending_user and pending_user.is_student and not pending_user.is_email_verified)
     return render(request, 'authentication/verification_pending.html', {
         'pending_email': pending_email,
         'pending_can_auto_redirect': pending_can_auto_redirect,
+        'pending_can_edit_email': pending_can_edit_email,
     })
 
 
@@ -124,13 +134,53 @@ def resend_verification_view(request):
         messages.error(request, 'Please enter your registered email address.')
         return redirect('accounts:verification_pending')
 
+    try:
+        validate_email(email)
+    except ValidationError:
+        messages.error(request, 'Please enter a valid email address.')
+        return redirect('accounts:verification_pending')
+
+    pending_uid = request.session.get('pending_verify_uid')
+    pending_user = None
+    if pending_uid:
+        pending_user = User.objects.filter(
+            pk=pending_uid,
+            is_active=True,
+            role=User.Role.STUDENT,
+            is_email_verified=False,
+        ).first()
+
+    # If the current unverified session edited their email address, update it and send to the new address
+    if pending_user and email != pending_user.email.strip().lower():
+        if User.objects.filter(email__iexact=email).exclude(pk=pending_user.pk).exists():
+            messages.error(request, f'An account with {email} already exists. Please enter a different email address.')
+            return redirect('accounts:verification_pending')
+
+        pending_user.email = email
+        pending_user.save(update_fields=['email', 'updated_at'])
+        request.session['pending_verify_email'] = email
+        try:
+            send_verification_email(request, pending_user)
+            request.session['last_verify_sent_ts'] = time.time()
+            messages.success(
+                request,
+                f'Email updated to {email}. A new verification link has been sent to your inbox.',
+            )
+        except Exception:
+            logger.exception('Failed to send verification email to updated address %s', pending_user.email)
+            messages.error(
+                request,
+                f'Email updated to {email}, but sending the verification email failed. Please click Resend below.',
+            )
+        return redirect('accounts:verification_pending')
+
     last_sent = float(request.session.get('last_verify_sent_ts', 0) or 0)
     if time.time() - last_sent < 30:
         messages.warning(request, 'Please wait at least 30 seconds before requesting another verification email.')
         return redirect('accounts:verification_pending')
 
     request.session['pending_verify_email'] = email
-    user = User.objects.filter(email__iexact=email, is_active=True).first()
+    user = pending_user or User.objects.filter(email__iexact=email, is_active=True).first()
     if user and user.is_student and not user.is_email_verified:
         try:
             send_verification_email(request, user)
@@ -181,3 +231,16 @@ def logout_view(request):
     logout(request)
     messages.info(request, 'You have been securely logged out.')
     return redirect('accounts:login')
+
+
+def csrf_failure_view(request, reason=''):
+    """Handle stale-tab or bfcache CSRF mismatches gracefully on auth routes."""
+    if request.path == reverse('accounts:logout'):
+        if not request.user.is_authenticated:
+            messages.info(request, 'Your session has already ended. Please sign in again.')
+            return redirect('accounts:login')
+        messages.warning(request, 'Your page security token refreshed. Please click Sign Out again.')
+        return redirect('home')
+    if request.path == reverse('accounts:login') and request.user.is_authenticated:
+        return redirect('home')
+    return default_csrf_failure(request, reason=reason)

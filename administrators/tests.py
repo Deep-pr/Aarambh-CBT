@@ -404,3 +404,99 @@ class AdminAndStudentTemplateSmokeTests(TestCase):
         ]:
             resp = c_adm.get(url)
             self.assertEqual(resp.status_code, 200, f'Expected 200 for {url}')
+
+    def test_question_edit_csv_import_publish_validation_and_safe_exam_archive(self):
+        c_adm = Client()
+        c_adm.force_login(self.admin)
+
+        # 1. Editing an existing question via POST succeeds without NameError and saves updated answer
+        edit_resp = c_adm.post(reverse('administrators:question_edit', args=[self.q.id]), {
+            'exam_type': self.q.exam_type,
+            'subject': self.physics.id,
+            'chapter': self.chapter.id,
+            'question_type': 'SINGLE_MCQ',
+            'difficulty': 'DIFFICULT',
+            'statement': 'Updated statement for Gauss law verification in mock test.',
+            'option_a': 'Zero flux',
+            'option_b': 'q/eps0',
+            'option_c': '2q/eps0',
+            'option_d': '4q/eps0',
+            'correct_single_option': 'B',
+            'explanation': 'Updated derivation explanation.',
+            'positive_marks': '4.00',
+            'negative_marks': '1.00',
+            'approval_status': 'APPROVED',
+            'is_active': 'on',
+        })
+        self.assertRedirects(edit_resp, reverse('administrators:question_bank'))
+        self.q.refresh_from_db()
+        self.assertEqual(self.q.difficulty, 'DIFFICULT')
+        self.assertEqual(self.q.correct_answer, {'option': 'B'})
+
+        # 2. Sample CSV template download returns valid CSV
+        sample_resp = c_adm.get(reverse('administrators:question_import_csv') + '?sample=1')
+        self.assertEqual(sample_resp.status_code, 200)
+        self.assertIn('exam_type,subject_code,chapter_name', sample_resp.content.decode('utf-8'))
+
+        # 3. Bulk CSV import creates valid question, skips duplicate/invalid rows
+        csv_body = (
+            'exam_type,subject_code,chapter_name,question_type,difficulty,statement,'
+            'option_a,option_b,option_c,option_d,correct_answer,explanation,positive_marks,negative_marks\n'
+            'JEE_MAIN,PHY,Optics,SINGLE_MCQ,EASY,'
+            'CSV test problem: find work done moving unit charge on an equipotential surface.,'
+            'Zero,Positive,Negative,Infinite,A,Potential difference is zero.,4,1\n'
+            'JEE_MAIN,UNKNOWN_SUB,Optics,SINGLE_MCQ,EASY,Bad subject row should skip.,A,B,C,D,A,Skip,4,1\n'
+        )
+        csv_upload = SimpleUploadedFile('batch.csv', csv_body.encode('utf-8'), content_type='text/csv')
+        imp_resp = c_adm.post(
+            reverse('administrators:question_import_csv'),
+            {'csv_file': csv_upload, 'approve_immediately': '1'},
+            follow=True,
+        )
+        self.assertContains(imp_resp, 'Imported 1 question(s) from CSV (1 skipped)')
+        self.assertTrue(
+            Question.objects.filter(statement__icontains='equipotential surface', approval_status='APPROVED').exists()
+        )
+
+        # 4. Publishing an exam containing an unapproved question is blocked cleanly
+        unapproved_q = Question.objects.create(
+            exam_type='JEE_MAIN',
+            subject=self.physics,
+            chapter=self.chapter,
+            question_type='INTEGER',
+            statement='Pending integer question that must block exam publication.',
+            correct_answer={'value': 5},
+            explanation='Integer answer is 5.',
+            approval_status='PENDING',
+            is_active=True,
+        )
+        ExaminationQuestion.objects.create(examination=self.exam, section=self.sec, question=unapproved_q, question_number=2)
+        self.exam.status = 'DRAFT'
+        self.exam.save(update_fields=['status'])
+
+        pub_resp = c_adm.post(reverse('administrators:exam_toggle_publish', args=[self.exam.id]), follow=True)
+        self.assertContains(pub_resp, 'unapproved or inactive')
+        self.exam.refresh_from_db()
+        self.assertEqual(self.exam.status, 'DRAFT')
+
+        # 5. Safe Archive vs Delete: exam with attempts is archived; exam without attempts is deleted
+        temp_exam = Examination.objects.create(
+            title='Unused Draft Exam',
+            code='UNUSED-001',
+            exam_type='JEE_MAIN',
+            status='DRAFT',
+            created_by=self.admin,
+        )
+        c_adm.post(reverse('administrators:exam_archive', args=[temp_exam.id]))
+        self.assertFalse(Examination.objects.filter(pk=temp_exam.id).exists())
+
+        ExaminationAttempt.objects.create(
+            student=self.student,
+            examination=self.exam,
+            expires_at=timezone.now() + timedelta(hours=1),
+            status=ExaminationAttempt.Status.SUBMITTED,
+        )
+        c_adm.post(reverse('administrators:exam_archive', args=[self.exam.id]))
+        self.exam.refresh_from_db()
+        self.assertEqual(self.exam.status, Examination.Status.ARCHIVED)
+        self.assertFalse(self.exam.is_active)

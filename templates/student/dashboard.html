@@ -14,7 +14,7 @@
 {% block portal_content %}
 <div class="space-y-6">
     <!-- Clean Executive Candidate Strip -->
-    <div class="bg-navy-900 rounded-xl border border-navy-950 p-6 text-white flex flex-col lg:flex-row lg:items-center justify-between gap-6 animate-fade-up">
+    <div class="hero-navy-mesh rounded-xl border border-white/10 p-6 text-white flex flex-col lg:flex-row lg:items-center justify-between gap-6 animate-fade-up">
         <div class="flex items-start sm:items-center gap-4">
             <a href="{% url 'students:profile' %}" title="Update profile photo" class="shrink-0 group relative">
                 {% include 'includes/user_avatar_badge.html' with avatar_user=user size_classes='w-14 h-14 text-base' %}
@@ -188,6 +188,28 @@
             </div>
         {% endif %}
     </section>
+
+    <!-- Quick Access Track & Subject Bar -->
+    <div class="saas-card p-3.5 flex flex-wrap items-center gap-2 text-xs">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-2">Quick Access:</span>
+        <a href="?exam_type=JEE_MAIN" class="px-3 py-1.5 rounded-lg border {% if active_filters.exam_type == 'JEE_MAIN' %}bg-[#315EFB] text-white border-[#315EFB]{% else %}bg-[#F7F9FC] border-slate-200 text-navy-900 hover:border-blue-400{% endif %} font-semibold transition-colors">
+            JEE Main ({{ jee_main_tests|length }})
+        </a>
+        <a href="?exam_type=JEE_ADVANCED" class="px-3 py-1.5 rounded-lg border {% if active_filters.exam_type == 'JEE_ADVANCED' %}bg-[#635BFF] text-white border-[#635BFF]{% else %}bg-[#F7F9FC] border-slate-200 text-navy-900 hover:border-indigo-400{% endif %} font-semibold transition-colors">
+            JEE Advanced ({{ jee_advanced_tests|length }})
+        </a>
+        <a href="?exam_type=NEET" class="px-3 py-1.5 rounded-lg border {% if active_filters.exam_type == 'NEET' %}bg-emerald-600 text-white border-emerald-600{% else %}bg-[#F7F9FC] border-slate-200 text-navy-900 hover:border-emerald-400{% endif %} font-semibold transition-colors">
+            NEET UG ({{ neet_tests|length }})
+        </a>
+        {% for sub in subjects %}
+            <a href="?subject={{ sub.slug }}" class="px-3 py-1.5 rounded-lg border {% if active_filters.subject == sub.slug %}bg-navy-900 text-white border-navy-900{% else %}bg-white border-slate-200 text-slate-700 hover:border-slate-400{% endif %} font-medium transition-colors">
+                {{ sub.name }}
+            </a>
+        {% endfor %}
+        {% if active_filters.exam_type or active_filters.subject or active_filters.chapter or active_filters.category %}
+            <a href="{% url 'students:dashboard' %}" class="ml-auto px-3 py-1.5 rounded-lg text-xs font-semibold text-blue-600 hover:underline">Clear All</a>
+        {% endif %}
+    </div>
 
     <!-- Quick Test Format Cards -->
     <div class="grid sm:grid-cols-3 gap-4 animate-fade-up stagger-1">
