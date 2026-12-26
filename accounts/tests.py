@@ -1,8 +1,12 @@
 import re
+from datetime import timedelta
 from django.core import mail
+from django.core.management import call_command
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
-from accounts.models import User
+from django.utils import timezone
+from accounts.cleanup import purge_unverified_accounts
+from accounts.models import StudentProfile, User
 
 
 @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
@@ -258,3 +262,115 @@ class EmailVerificationFlowTests(TestCase):
         status_json = client.get(reverse('accounts:verification_status')).json()
         self.assertTrue(status_json['verified'])
         self.assertEqual(status_json['redirect_url'], reverse('students:dashboard'))
+
+    def test_unverified_email_data_is_deleted_on_expiry_cancel_reregister_and_admin_purge(self):
+        admin = User.objects.create_user(
+            username='cleanup_admin',
+            email='cleanup.admin@example.com',
+            password='StrongPass@2027',
+            role=User.Role.ADMIN,
+            is_staff=True,
+        )
+        verified_student = User.objects.create_user(
+            username='verified_keep',
+            email='verified.keep@example.com',
+            password='StrongPass@2027',
+            role=User.Role.STUDENT,
+            is_email_verified=True,
+        )
+        StudentProfile.objects.create(user=verified_student, target_year=2027)
+
+        expired_unverified = User.objects.create_user(
+            username='expired_ghost',
+            email='expired.ghost@example.com',
+            password='StrongPass@2027',
+            role=User.Role.STUDENT,
+            is_email_verified=False,
+        )
+        StudentProfile.objects.create(user=expired_unverified, target_year=2027)
+        User.objects.filter(pk=expired_unverified.pk).update(
+            date_joined=timezone.now() - timedelta(hours=30),
+        )
+
+        fresh_unverified = User.objects.create_user(
+            username='fresh_pending',
+            email='fresh.pending@example.com',
+            password='StrongPass@2027',
+            role=User.Role.STUDENT,
+            is_email_verified=False,
+        )
+        StudentProfile.objects.create(user=fresh_unverified, target_year=2027)
+
+        # 1. Default expiry cleanup deletes expired (>24h) account + StudentProfile, keeps fresh & verified/admin
+        deleted_count = purge_unverified_accounts()
+        self.assertEqual(deleted_count, 1)
+        self.assertFalse(User.objects.filter(username='expired_ghost').exists())
+        self.assertFalse(StudentProfile.objects.filter(user_id=expired_unverified.pk).exists())
+        self.assertTrue(User.objects.filter(pk=fresh_unverified.pk).exists())
+        self.assertTrue(User.objects.filter(pk=verified_student.pk).exists())
+        self.assertTrue(User.objects.filter(pk=admin.pk).exists())
+
+        # 2. Re-registering with an unverified email replaces & deletes stale unverified account
+        client = Client()
+        reg_resp = client.post(reverse('accounts:register'), {
+            'username': 'fresh_pending_v2',
+            'first_name': 'Fresh',
+            'last_name': 'User',
+            'email': 'fresh.pending@example.com',
+            'phone': '9876500001',
+            'target_exam': 'JEE_MAIN',
+            'target_year': 2027,
+            'institution': 'Test',
+            'city': 'Delhi',
+            'state': 'Delhi',
+            'password1': 'StrongPass@2027',
+            'password2': 'StrongPass@2027',
+        })
+        self.assertRedirects(reg_resp, reverse('accounts:verification_pending'))
+        self.assertFalse(User.objects.filter(username='fresh_pending').exists())
+        self.assertTrue(User.objects.filter(username='fresh_pending_v2', is_email_verified=False).exists())
+
+        # 3. Cancel pending registration deletes unverified user immediately from DB
+        cancel_resp = client.post(reverse('accounts:cancel_pending_registration'))
+        self.assertRedirects(cancel_resp, reverse('accounts:register'))
+        self.assertFalse(User.objects.filter(email='fresh.pending@example.com').exists())
+
+        # 4. Admin single delete & bulk purge remove unverified accounts while protecting verified accounts
+        u_one = User.objects.create_user(
+            username='admin_del_1',
+            email='admindel1@example.com',
+            password='StrongPass@2027',
+            role=User.Role.STUDENT,
+            is_email_verified=False,
+        )
+        u_two = User.objects.create_user(
+            username='admin_del_2',
+            email='admindel2@example.com',
+            password='StrongPass@2027',
+            role=User.Role.STUDENT,
+            is_email_verified=False,
+        )
+        admin_client = Client()
+        admin_client.force_login(admin)
+        admin_client.post(reverse('administrators:student_delete_unverified', args=[u_one.pk]))
+        self.assertFalse(User.objects.filter(pk=u_one.pk).exists())
+
+        # Verified student is protected even if hit directly
+        admin_client.post(reverse('administrators:student_delete_unverified', args=[verified_student.pk]))
+        self.assertTrue(User.objects.filter(pk=verified_student.pk).exists())
+
+        admin_client.post(reverse('administrators:students_purge_unverified'))
+        self.assertFalse(User.objects.filter(pk=u_two.pk).exists())
+        self.assertTrue(User.objects.filter(pk=verified_student.pk).exists())
+
+        # 5. Management command with --all clears remaining unverified accounts cleanly
+        u_cli = User.objects.create_user(
+            username='cli_unverified',
+            email='cliunverified@example.com',
+            password='StrongPass@2027',
+            role=User.Role.STUDENT,
+            is_email_verified=False,
+        )
+        call_command('purge_unverified_accounts', '--all')
+        self.assertFalse(User.objects.filter(pk=u_cli.pk).exists())
+        self.assertTrue(User.objects.filter(pk=verified_student.pk).exists())

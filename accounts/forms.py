@@ -1,5 +1,6 @@
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
+from .cleanup import delete_unverified_user, purge_unverified_accounts
 from .models import StudentProfile, User
 
 
@@ -20,8 +21,30 @@ class StudentRegistrationForm(UserCreationForm):
         model = User
         fields = ('username', 'first_name', 'last_name', 'email', 'phone', 'password1', 'password2')
 
+    def clean_username(self):
+        purge_unverified_accounts()
+        username = self.cleaned_data['username'].strip()
+        stale_unverified = User.objects.filter(
+            username__iexact=username,
+            role=User.Role.STUDENT,
+            is_email_verified=False,
+        ).first()
+        if stale_unverified:
+            delete_unverified_user(stale_unverified)
+        if User.objects.filter(username__iexact=username).exists():
+            raise forms.ValidationError('A user with that username already exists.')
+        return username
+
     def clean_email(self):
+        purge_unverified_accounts()
         email = self.cleaned_data['email'].strip().lower()
+        stale_unverified = User.objects.filter(
+            email__iexact=email,
+            role=User.Role.STUDENT,
+            is_email_verified=False,
+        ).first()
+        if stale_unverified:
+            delete_unverified_user(stale_unverified)
         if User.objects.filter(email__iexact=email).exists():
             raise forms.ValidationError('An account with this email already exists.')
         return email

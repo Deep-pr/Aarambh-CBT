@@ -11,6 +11,7 @@ from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
+from accounts.cleanup import delete_unverified_user, purge_unverified_accounts
 from accounts.decorators import admin_api_required, admin_required
 from accounts.models import AdminProfile, User
 from accounts.profile_utils import (
@@ -218,6 +219,7 @@ def dashboard_view(request):
 
 @admin_required
 def students_list_view(request):
+    purge_unverified_accounts()
     q = request.GET.get('q', '').strip()
     students = User.objects.filter(role=User.Role.STUDENT).select_related('student_profile').annotate(
         attempt_count=Count('exam_attempts', distinct=True),
@@ -231,12 +233,48 @@ def students_list_view(request):
             | Q(email__icontains=q)
             | Q(student_profile__roll_number__icontains=q)
         )
+    unverified_count = User.objects.filter(
+        role=User.Role.STUDENT,
+        is_email_verified=False,
+        is_superuser=False,
+        is_staff=False,
+    ).count()
     page_obj = Paginator(students.order_by('-date_joined'), 25).get_page(request.GET.get('page'))
     return render(request, 'admin/students_list.html', {
         'students': page_obj,
         'page_obj': page_obj,
         'q': q,
+        'unverified_count': unverified_count,
     })
+
+
+@admin_required
+@require_POST
+def student_delete_unverified_view(request, user_id):
+    student = get_object_or_404(User, pk=user_id, role=User.Role.STUDENT)
+    if student.is_email_verified:
+        messages.warning(request, 'Verified student accounts cannot be deleted from unverified cleanup.')
+        return redirect(request.META.get('HTTP_REFERER') or 'administrators:students_list')
+    email = student.email
+    username = student.username
+    if delete_unverified_user(student):
+        _log_admin(request, 'DELETE_UNVERIFIED_STUDENT', 'User', user_id, {'username': username, 'email': email})
+        messages.success(request, f'Deleted unverified account "{username}" ({email}) from the database.')
+    else:
+        messages.warning(request, 'Could not delete account (it already has examination attempts or is protected).')
+    return redirect('administrators:students_list')
+
+
+@admin_required
+@require_POST
+def students_purge_unverified_view(request):
+    deleted = purge_unverified_accounts(older_than_hours=0)
+    if deleted:
+        _log_admin(request, 'PURGE_UNVERIFIED_STUDENTS', 'User', 'bulk', {'deleted_count': deleted})
+        messages.success(request, f'Deleted {deleted} unverified email account(s) from the database.')
+    else:
+        messages.info(request, 'No unverified student accounts found to delete.')
+    return redirect('administrators:students_list')
 
 
 @admin_required

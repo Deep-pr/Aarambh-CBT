@@ -1,5 +1,7 @@
 import logging
 import time
+from datetime import timedelta
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
@@ -13,6 +15,7 @@ from django.utils.encoding import force_str
 from django.utils.http import urlsafe_base64_decode
 from django.views.decorators.http import require_GET, require_POST
 from django.views.csrf import csrf_failure as default_csrf_failure
+from .cleanup import delete_unverified_user, purge_unverified_accounts
 from .forms import PlatformLoginForm, StudentRegistrationForm
 from .models import User
 from .tokens import email_verification_token, send_verification_email
@@ -35,6 +38,9 @@ def home_redirect_view(request):
 def login_view(request):
     if request.user.is_authenticated:
         return home_redirect_view(request)
+
+    if request.method == 'POST':
+        purge_unverified_accounts()
 
     form = PlatformLoginForm(request, data=request.POST or None)
     if request.method == 'POST' and form.is_valid():
@@ -90,10 +96,14 @@ def verification_pending_view(request):
     if request.user.is_authenticated and (request.user.is_admin_user or request.user.is_email_verified):
         return home_redirect_view(request)
 
+    purge_unverified_accounts()
     pending_uid = request.session.get('pending_verify_uid')
     pending_user = User.objects.filter(pk=pending_uid, is_active=True).first() if pending_uid else None
     if pending_user and pending_user.is_student and not pending_user.is_email_verified:
         request.session['pending_verify_email'] = pending_user.email
+    elif pending_uid and not pending_user:
+        request.session.pop('pending_verify_uid', None)
+        request.session.pop('pending_verify_email', None)
 
     pending_email = request.session.get('pending_verify_email', '')
     pending_can_auto_redirect = bool(pending_user)
@@ -198,6 +208,23 @@ def resend_verification_view(request):
     return redirect('accounts:verification_pending')
 
 
+@require_POST
+def cancel_pending_registration_view(request):
+    """Allow an unverified registrant to immediately delete their unverified account data."""
+    pending_uid = request.session.pop('pending_verify_uid', None)
+    request.session.pop('pending_verify_email', None)
+    request.session.pop('last_verify_sent_ts', None)
+    if pending_uid:
+        pending_user = User.objects.filter(
+            pk=pending_uid,
+            role=User.Role.STUDENT,
+            is_email_verified=False,
+        ).first()
+        if pending_user and delete_unverified_user(pending_user):
+            messages.info(request, 'Your unverified registration data has been deleted.')
+    return redirect('accounts:register')
+
+
 def verify_email_view(request, uidb64, token):
     try:
         uid = force_str(urlsafe_base64_decode(uidb64))
@@ -221,7 +248,18 @@ def verify_email_view(request, uidb64, token):
             'verified_user': user,
         })
 
-    return render(request, 'authentication/verify_result.html', {'verified': False}, status=400)
+    expired_deleted = False
+    if user and user.is_student and not user.is_email_verified:
+        expiry_hours = float(getattr(settings, 'EMAIL_VERIFICATION_TIMEOUT_HOURS', 24) or 24)
+        if user.date_joined < timezone.now() - timedelta(hours=expiry_hours):
+            expired_deleted = delete_unverified_user(user)
+
+    return render(
+        request,
+        'authentication/verify_result.html',
+        {'verified': False, 'expired_deleted': expired_deleted},
+        status=400,
+    )
 
 
 @login_required

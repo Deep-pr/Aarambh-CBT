@@ -3,6 +3,7 @@ from decimal import Decimal
 from django.db import IntegrityError, transaction
 from django.db.models import Max
 from django.utils import timezone
+from accounts.cleanup import purge_unverified_accounts
 from accounts.models import User
 from administrators.models import AdminActivityLog
 from examinations.models import Examination, ExaminationQuestion, ExaminationSection
@@ -73,6 +74,7 @@ def ensure_daily_questions_for_today(
     Returns (DailyQuestionRun, created_new_questions_bool).
     """
     schedule = DailyQuestionSchedule.get_solo()
+    purge_unverified_accounts()
     if not schedule.is_enabled and not force:
         return None, False
 
@@ -459,6 +461,7 @@ def ensure_periodic_rotations(
     on their configured cadences, retiring superseded periodic tests while keeping attempt history.
     """
     schedule = DailyQuestionSchedule.get_solo()
+    purge_unverified_accounts()
     if not schedule.is_enabled and not force:
         return {'THREE_DAY': None, 'WEEKLY': None}
 

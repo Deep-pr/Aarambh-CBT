@@ -43,12 +43,22 @@
             </div>
             <h1 class="font-display text-xl font-bold text-navy-900">Verification Link Invalid or Expired</h1>
             <p class="text-xs sm:text-sm text-slate-600">
-                This email verification link is invalid, expired, or has already been used. Request a fresh link below.
+                {% if expired_deleted %}
+                    Your verification link expired and the unverified registration data has been deleted from the database. Please register again to receive a fresh link.
+                {% else %}
+                    This email verification link is invalid, expired, or has already been used. Request a fresh link below.
+                {% endif %}
             </p>
             <div class="pt-2 flex flex-col gap-2">
-                <a href="{% url 'accounts:verification_pending' %}" class="btn-primary btn-press py-2.5 px-4 text-sm">
-                    Request New Verification Link
-                </a>
+                {% if expired_deleted %}
+                    <a href="{% url 'accounts:register' %}" class="btn-primary btn-press py-2.5 px-4 text-sm">
+                        Register Again
+                    </a>
+                {% else %}
+                    <a href="{% url 'accounts:verification_pending' %}" class="btn-primary btn-press py-2.5 px-4 text-sm">
+                        Request New Verification Link
+                    </a>
+                {% endif %}
                 <a href="{% url 'accounts:login' %}" class="text-xs font-semibold text-blue-600 hover:underline pt-1">Back to Sign In</a>
             </div>
         </div>

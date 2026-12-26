@@ -9,6 +9,7 @@ urlpatterns = [
     path('register/', views.register_view, name='register'),
     path('verify-pending/', views.verification_pending_view, name='verification_pending'),
     path('verify-resend/', views.resend_verification_view, name='resend_verification'),
+    path('verify-cancel/', views.cancel_pending_registration_view, name='cancel_pending_registration'),
     path('verify-status/', views.verification_status_view, name='verification_status'),
     path('verify/<uidb64>/<token>/', views.verify_email_view, name='verify_email'),
     path(

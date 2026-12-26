@@ -11,9 +11,11 @@ urlpatterns = [
     path('profile/photo/', views.api_admin_avatar_upload, name='api_photo_upload'),
     # Students
     path('students/', views.students_list_view, name='students_list'),
+    path('students/purge-unverified/', views.students_purge_unverified_view, name='students_purge_unverified'),
     path('students/<int:user_id>/', views.student_detail_view, name='student_detail'),
     path('students/<int:user_id>/toggle-active/', views.student_toggle_active_view, name='student_toggle_active'),
     path('students/<int:user_id>/verify-email/', views.student_verify_email_view, name='student_verify_email'),
+    path('students/<int:user_id>/delete-unverified/', views.student_delete_unverified_view, name='student_delete_unverified'),
     # Syllabus
     path('syllabus/', views.syllabus_manage_view, name='syllabus'),
     # Question Bank

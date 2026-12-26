@@ -53,6 +53,12 @@
                             Verify Email
                         </button>
                     </form>
+                    <form action="{% url 'administrators:student_delete_unverified' student_obj.id %}" method="post" onsubmit="return confirm('Delete this unverified student account from the database?');">
+                        {% csrf_token %}
+                        <button type="submit" class="btn-press px-3.5 py-2 rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 text-xs font-semibold">
+                            Delete Unverified
+                        </button>
+                    </form>
                 {% endif %}
                 <form action="{% url 'administrators:student_toggle_active' student_obj.id %}" method="post">
                     {% csrf_token %}
