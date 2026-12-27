@@ -72,6 +72,18 @@ class DailyQuestionSchedule(models.Model):
         default=ExamRotation.BOTH,
     )
     questions_per_subject = models.PositiveSmallIntegerField(default=3)
+    daily_exam_questions = models.PositiveSmallIntegerField(
+        default=15,
+        help_text='Total questions per Daily Long Mock Test (uniform across JEE Main, JEE Advanced & NEET).',
+    )
+    subject_exam_questions = models.PositiveSmallIntegerField(
+        default=10,
+        help_text='Total questions per Subject-Wise Mock Test (uniform across JEE Main, JEE Advanced & NEET).',
+    )
+    chapter_exam_questions = models.PositiveSmallIntegerField(
+        default=5,
+        help_text='Total questions per Chapter-Wise Practice Test (uniform across JEE Main, JEE Advanced & NEET).',
+    )
     auto_create_daily_draft_exam = models.BooleanField(default=True)
     auto_publish_daily_test = models.BooleanField(
         default=True,

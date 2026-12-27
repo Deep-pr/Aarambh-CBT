@@ -183,32 +183,44 @@
     const chSelect = document.getElementById('id_chapter');
     const tpSelect = document.getElementById('id_topic');
 
-    subSelect?.addEventListener('change', async () => {
-        if (!subSelect.value) {
-            chSelect.innerHTML = '';
-            tpSelect.innerHTML = '<option value="">---------</option>';
+    async function syncQuestionChapters(preserveSelection = false) {
+        if (!subSelect?.value) {
+            if (chSelect) chSelect.innerHTML = '<option value="">---------</option>';
+            if (tpSelect) tpSelect.innerHTML = '<option value="">---------</option>';
             return;
         }
+        const prevCh = preserveSelection ? chSelect.value : '';
         const resp = await fetch(`/administrator/api/chapters/?subject_id=${encodeURIComponent(subSelect.value)}`);
         const data = await resp.json();
-        chSelect.innerHTML = '';
+        chSelect.innerHTML = '<option value="">---------</option>';
         data.chapters.forEach(c => {
             chSelect.add(new Option(c.name, c.id));
         });
-        chSelect.dispatchEvent(new Event('change'));
-    });
+        if (prevCh && Array.from(chSelect.options).some(o => o.value === prevCh)) {
+            chSelect.value = prevCh;
+        }
+        await syncQuestionTopics(preserveSelection);
+    }
 
-    chSelect?.addEventListener('change', async () => {
-        if (!chSelect.value) {
-            tpSelect.innerHTML = '<option value="">---------</option>';
+    async function syncQuestionTopics(preserveSelection = false) {
+        if (!chSelect?.value) {
+            if (tpSelect) tpSelect.innerHTML = '<option value="">---------</option>';
             return;
         }
+        const prevTp = preserveSelection ? tpSelect.value : '';
         const resp = await fetch(`/administrator/api/topics/?chapter_id=${encodeURIComponent(chSelect.value)}`);
         const data = await resp.json();
         tpSelect.innerHTML = '<option value="">---------</option>';
         data.topics.forEach(t => {
             tpSelect.add(new Option(t.name, t.id));
         });
-    });
+        if (prevTp && Array.from(tpSelect.options).some(o => o.value === prevTp)) {
+            tpSelect.value = prevTp;
+        }
+    }
+
+    subSelect?.addEventListener('change', () => syncQuestionChapters(false));
+    chSelect?.addEventListener('change', () => syncQuestionTopics(false));
+    syncQuestionChapters(true);
 </script>
 {% endblock %}

@@ -1,6 +1,7 @@
 import re
 from decimal import Decimal, InvalidOperation
 from typing import Any
+from questions.math_utils import ensure_math_delimiters
 from questions.models import Question
 
 
@@ -11,7 +12,7 @@ ALLOWED_SVG_TAGS = {
 
 
 def clean_ai_text(raw_text: Any) -> str:
-    """Normalize accidental inline HTML tags, markdown emphasis wrappers, and double-escaped newlines while preserving LaTeX macros."""
+    """Normalize accidental inline HTML tags, markdown emphasis wrappers, double-escaped newlines, and ensure LaTeX math delimiters."""
     text = str(raw_text or '').strip()
     if not text:
         return ''
@@ -20,7 +21,7 @@ def clean_ai_text(raw_text: Any) -> str:
     text = re.sub(r'\*\*(.+?)\*\*', r'\1', text)
     text = re.sub(r'(?<![\w*])\*(?=\S)([^*\n]+?)(?<=\S)\*(?![\w*])', r'\1', text)
     text = re.sub(r'\\n(?![a-zA-Z])', '\n', text)
-    return text.strip()
+    return ensure_math_delimiters(text.strip())
 
 
 def sanitize_svg(raw_svg: str) -> str:

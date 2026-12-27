@@ -1,4 +1,12 @@
-<div class="{{ size_classes|default:'w-9 h-9 text-xs' }} rounded-full overflow-hidden bg-gradient-to-br {{ avatar_user.avatar_gradient_class }} flex items-center justify-center font-bold text-white shrink-0 ring-2 ring-white shadow-sm">
+<div class="{{ size_classes|default:'w-9 h-9 text-xs' }} rounded-full overflow-hidden bg-gradient-to-br {{ avatar_user.avatar_gradient_class }} flex items-center justify-center font-bold text-white shrink-0 ring-2 ring-white shadow-sm {% if avatar_user.avatar and not disable_photo_preview %}cursor-pointer hover:ring-sky-400 transition-all{% endif %}"
+     {% if avatar_user.avatar and not disable_photo_preview %}
+         role="button"
+         tabindex="0"
+         title="View {{ avatar_user.get_full_name|default:avatar_user.username }}'s photo"
+         data-avatar-preview-src="{{ avatar_user.avatar.url }}"
+         data-avatar-preview-name="{{ avatar_user.get_full_name|default:avatar_user.username }}"
+         data-avatar-preview-role="{{ avatar_user.display_subtitle }}"
+     {% endif %}>
     {% if avatar_user.avatar %}
         <img src="{{ avatar_user.avatar.url }}" alt="{{ avatar_user.get_full_name|default:avatar_user.username }}" class="w-full h-full object-cover">
     {% else %}

@@ -22,6 +22,7 @@ from accounts.profile_utils import (
 )
 from ai_engine.auto_runner import trigger_daily_check_async
 from ai_engine.daily_scheduler import (
+    apply_section_question_counts_to_active_tests,
     approve_and_publish_daily_run,
     ensure_daily_questions_for_today,
     ensure_periodic_rotations,
@@ -35,6 +36,7 @@ from examinations.models import Examination, ExaminationAttempt, ExaminationQues
 from questions.models import Chapter, Question, QuestionOption, Subject, Topic, subjects_for_exam_type
 from scoring.engine import compute_exam_rankings, compute_overall_rankings, process_due_auto_releases
 from scoring.models import ExaminationResult, QuestionEvaluation
+from students.notifications import notify_results_released, revoke_results_notifications
 from .forms import (
     AIExamBuilderForm,
     AIGenerationForm,
@@ -327,7 +329,7 @@ def admin_profile_view(request):
     """Executive Administrator Profile, Security, and Governance Activity Console."""
     admin_profile, _ = AdminProfile.objects.get_or_create(user=request.user)
     password_form = PasswordChangeForm(request.user)
-    active_tab = request.GET.get('tab', 'all').strip() or 'all'
+    active_tab = request.GET.get('tab', 'overview').strip() or 'overview'
 
     if request.method == 'POST':
         form_action = request.POST.get('form_action', 'update_profile')
@@ -340,7 +342,7 @@ def admin_profile_view(request):
                 return redirect(f"{request.path}?tab=security")
             messages.error(request, 'Please correct the password validation errors below.')
         else:
-            active_tab = 'overview'
+            active_tab = 'edit'
             errors = apply_common_user_profile_update(request.user, request.POST, request.FILES)
             designation = request.POST.get('designation', '').strip()[:100]
             department = request.POST.get('department', '').strip()[:120]
@@ -405,40 +407,128 @@ def api_admin_avatar_upload(request):
 
 @admin_required
 def syllabus_manage_view(request):
+    from django.db.models import Prefetch
+
     subject_form = SubjectForm()
     chapter_form = ChapterForm()
     topic_form = TopicForm()
+    active_form_panel = ''
 
     if request.method == 'POST':
         action = request.POST.get('form_action')
         if action == 'create_subject':
+            active_form_panel = 'subject'
             subject_form = SubjectForm(request.POST)
             if subject_form.is_valid():
                 sub = subject_form.save()
                 _log_admin(request, 'CREATE_SUBJECT', 'Subject', sub.id, {'name': sub.name})
                 messages.success(request, f'Subject "{sub.name}" created.')
                 return redirect('administrators:syllabus')
+            messages.error(request, 'Please fix the errors in the Subject form below.')
         elif action == 'create_chapter':
+            active_form_panel = 'chapter'
             chapter_form = ChapterForm(request.POST)
             if chapter_form.is_valid():
                 ch = chapter_form.save()
                 _log_admin(request, 'CREATE_CHAPTER', 'Chapter', ch.id, {'name': ch.name})
-                messages.success(request, f'Chapter "{ch.name}" created.')
+                messages.success(request, f'Chapter "{ch.name}" created under {ch.subject.name}.')
                 return redirect('administrators:syllabus')
+            messages.error(request, 'Please fix the errors in the Chapter form below.')
         elif action == 'create_topic':
+            active_form_panel = 'topic'
             topic_form = TopicForm(request.POST)
             if topic_form.is_valid():
                 tp = topic_form.save()
                 _log_admin(request, 'CREATE_TOPIC', 'Topic', tp.id, {'name': tp.name})
-                messages.success(request, f'Topic "{tp.name}" created.')
+                messages.success(request, f'Topic "{tp.name}" created under {tp.chapter.name}.')
                 return redirect('administrators:syllabus')
+            messages.error(request, 'Please fix the errors in the Topic form below.')
+        elif action == 'edit_chapter':
+            ch = get_object_or_404(Chapter, pk=request.POST.get('chapter_id'))
+            edit_form = ChapterForm(request.POST, instance=ch)
+            if edit_form.is_valid():
+                ch = edit_form.save()
+                _log_admin(request, 'EDIT_CHAPTER', 'Chapter', ch.id, {'name': ch.name})
+                messages.success(request, f'Chapter "{ch.name}" updated.')
+                return redirect('administrators:syllabus')
+            messages.error(request, 'Could not update chapter: ' + '; '.join(
+                f'{k}: {", ".join(v)}' for k, v in edit_form.errors.items()
+            ))
+        elif action == 'toggle_subject':
+            sub = get_object_or_404(Subject, pk=request.POST.get('subject_id'))
+            sub.is_active = not sub.is_active
+            sub.save(update_fields=['is_active', 'updated_at'])
+            _log_admin(request, 'TOGGLE_SUBJECT', 'Subject', sub.id, {'is_active': sub.is_active})
+            messages.success(request, f'Subject "{sub.name}" is now {"Active" if sub.is_active else "Paused"}.')
+            return redirect('administrators:syllabus')
+        elif action == 'toggle_chapter':
+            ch = get_object_or_404(Chapter, pk=request.POST.get('chapter_id'))
+            ch.is_active = not ch.is_active
+            ch.save(update_fields=['is_active', 'updated_at'])
+            _log_admin(request, 'TOGGLE_CHAPTER', 'Chapter', ch.id, {'is_active': ch.is_active})
+            messages.success(request, f'Chapter "{ch.name}" is now {"Active" if ch.is_active else "Paused"}.')
+            return redirect('administrators:syllabus')
+        elif action == 'delete_chapter':
+            ch = get_object_or_404(Chapter, pk=request.POST.get('chapter_id'))
+            if ch.questions.exists() or ch.examinations.exists():
+                messages.warning(
+                    request,
+                    f'Chapter "{ch.name}" has linked questions or examinations, so it cannot be deleted. Pause it instead.',
+                )
+            else:
+                ch_name = ch.name
+                ch_id = ch.id
+                ch.delete()
+                _log_admin(request, 'DELETE_CHAPTER', 'Chapter', ch_id, {'name': ch_name})
+                messages.success(request, f'Deleted unused chapter "{ch_name}".')
+            return redirect('administrators:syllabus')
 
-    subjects = Subject.objects.prefetch_related('chapters__topics').order_by('display_order')
+    chapters_qs = (
+        Chapter.objects.annotate(
+            total_q_count=Count('questions', distinct=True),
+            approved_q_count=Count(
+                'questions',
+                filter=Q(questions__approval_status=Question.ApprovalStatus.APPROVED, questions__is_active=True),
+                distinct=True,
+            ),
+        )
+        .prefetch_related('topics')
+        .order_by('display_order', 'name')
+    )
+    subjects = list(
+        Subject.objects.annotate(
+            chapter_total=Count('chapters', distinct=True),
+            question_total=Count('questions', distinct=True),
+            approved_question_total=Count(
+                'questions',
+                filter=Q(questions__approval_status=Question.ApprovalStatus.APPROVED, questions__is_active=True),
+                distinct=True,
+            ),
+        )
+        .prefetch_related(Prefetch('chapters', queryset=chapters_qs))
+        .order_by('display_order', 'name')
+    )
+
+    stats = {
+        'total_subjects': len(subjects),
+        'active_subjects': sum(1 for s in subjects if s.is_active),
+        'total_chapters': Chapter.objects.count(),
+        'active_chapters': Chapter.objects.filter(is_active=True).count(),
+        'total_topics': Topic.objects.count(),
+        'approved_questions': Question.objects.filter(
+            approval_status=Question.ApprovalStatus.APPROVED, is_active=True
+        ).count(),
+    }
+
     return render(request, 'admin/syllabus.html', {
         'subjects': subjects,
+        'stats': stats,
         'subject_form': subject_form,
         'chapter_form': chapter_form,
         'topic_form': topic_form,
+        'active_form_panel': active_form_panel,
+        'exam_relevance_choices': Chapter.ExamRelevance.choices,
+        'class_level_choices': Chapter.ClassLevel.choices,
     })
 
 
@@ -941,10 +1031,45 @@ def api_topics_for_chapter(request):
 
 @admin_required
 def exam_list_view(request):
-    exams = Examination.objects.select_related('subject', 'chapter').annotate(
-        attempt_count=Count('attempts', distinct=True),
-    ).order_by('-created_at')
-    return render(request, 'admin/exam_list.html', {'exams': exams})
+    all_exams = Examination.objects.all()
+    summary = {
+        'total': all_exams.count(),
+        'published': all_exams.filter(status=Examination.Status.PUBLISHED).count(),
+        'draft': all_exams.filter(status=Examination.Status.DRAFT).count(),
+        'archived': all_exams.filter(status=Examination.Status.ARCHIVED).count(),
+    }
+
+    exams = (
+        Examination.objects.select_related('subject', 'chapter')
+        .annotate(attempt_count=Count('attempts', distinct=True))
+        .order_by('-created_at')
+    )
+    q = request.GET.get('q', '').strip()
+    exam_type = request.GET.get('exam_type', '').strip()
+    test_category = request.GET.get('test_category', '').strip()
+    status_filter = request.GET.get('status', '').strip()
+
+    if q:
+        exams = exams.filter(Q(title__icontains=q) | Q(code__icontains=q))
+    if exam_type in {'JEE_MAIN', 'JEE_ADVANCED', 'NEET'}:
+        exams = exams.filter(exam_type=exam_type)
+    if test_category in {'FULL_LENGTH', 'SUBJECT_WISE', 'CHAPTER_WISE'}:
+        exams = exams.filter(test_category=test_category)
+    if status_filter in dict(Examination.Status.choices):
+        exams = exams.filter(status=status_filter)
+
+    page_obj = Paginator(exams, 25).get_page(request.GET.get('page'))
+    return render(request, 'admin/exam_list.html', {
+        'exams': page_obj,
+        'page_obj': page_obj,
+        'summary': summary,
+        'filters': {
+            'q': q,
+            'exam_type': exam_type,
+            'test_category': test_category,
+            'status': status_filter,
+        },
+    })
 
 
 @admin_required
@@ -1018,15 +1143,96 @@ def exam_builder_view(request, exam_id):
             messages.success(request, f'Added {added} approved question(s) to {section.name}.')
             return redirect('administrators:exam_builder', exam_id=exam.id)
 
+        elif action == 'add_quantity':
+            section = get_object_or_404(ExaminationSection, pk=request.POST.get('section_id'), examination=exam)
+            try:
+                qty = max(1, min(50, int(request.POST.get('quantity') or 0)))
+            except (TypeError, ValueError):
+                qty = 0
+            if qty <= 0:
+                messages.warning(request, 'Enter a valid quantity between 1 and 50.')
+                return redirect('administrators:exam_builder', exam_id=exam.id)
+
+            allow_other_chapters = request.POST.get('allow_other_chapters') == '1'
+            assigned_ids = set(exam.exam_questions.values_list('question_id', flat=True))
+            qs_pool = Question.objects.filter(
+                subject=section.subject,
+                approval_status=Question.ApprovalStatus.APPROVED,
+                is_active=True,
+            ).exclude(id__in=assigned_ids)
+
+            chosen: list[Question] = []
+            if exam.chapter_id:
+                chosen.extend(
+                    list(
+                        qs_pool.filter(chapter_id=exam.chapter_id, exam_type__in=[exam.exam_type, 'BOTH', 'ALL'])
+                        .order_by('-created_at')[:qty]
+                    )
+                )
+                if len(chosen) < qty:
+                    chosen.extend(
+                        list(
+                            qs_pool.filter(chapter_id=exam.chapter_id)
+                            .exclude(pk__in=[q.id for q in chosen])
+                            .order_by('-created_at')[: qty - len(chosen)]
+                        )
+                    )
+            if not exam.chapter_id or allow_other_chapters:
+                if len(chosen) < qty:
+                    chosen.extend(
+                        list(
+                            qs_pool.filter(exam_type__in=[exam.exam_type, 'BOTH', 'ALL'])
+                            .exclude(pk__in=[q.id for q in chosen])
+                            .order_by('-created_at')[: qty - len(chosen)]
+                        )
+                    )
+                if len(chosen) < qty:
+                    chosen.extend(
+                        list(qs_pool.exclude(pk__in=[q.id for q in chosen]).order_by('-created_at')[: qty - len(chosen)])
+                    )
+
+            next_num = (exam.exam_questions.aggregate(m=Max('question_number'))['m'] or 0) + 1
+            added = 0
+            with transaction.atomic():
+                for q in chosen[:qty]:
+                    if ExaminationQuestion.objects.filter(examination=exam, question=q).exists():
+                        continue
+                    ExaminationQuestion.objects.create(
+                        examination=exam,
+                        section=section,
+                        question=q,
+                        question_number=next_num,
+                        positive_marks=section.positive_marks,
+                        negative_marks=section.negative_marks,
+                        partial_marking=section.partial_marking,
+                    )
+                    next_num += 1
+                    added += 1
+                exam.recalculate_totals()
+            if added == qty:
+                messages.success(request, f'Added {added} approved question(s) to {section.name}.')
+            elif added > 0:
+                messages.warning(
+                    request,
+                    f'Added {added} of {qty} requested question(s) to {section.name} (no more unused approved questions in bank).',
+                )
+            else:
+                messages.warning(request, f'No unused approved questions found in Question Bank for {section.subject.name}.')
+            return redirect('administrators:exam_builder', exam_id=exam.id)
+
         elif action == 'remove_question':
             eq = get_object_or_404(ExaminationQuestion, pk=request.POST.get('exam_question_id'), examination=exam)
             eq.delete()
-            # Renumber remaining questions cleanly
+            # Two-pass renumbering avoids UNIQUE(examination_id, question_number) collisions
             with transaction.atomic():
-                for idx, rem in enumerate(exam.exam_questions.order_by('question_number'), start=1):
-                    if rem.question_number != idx:
-                        rem.question_number = idx
-                        rem.save(update_fields=['question_number'])
+                ordered_ids = list(
+                    exam.exam_questions.order_by('section__display_order', 'question_number', 'id').values_list('id', flat=True)
+                )
+                offset = (exam.exam_questions.aggregate(m=Max('question_number'))['m'] or 0) + 1000
+                for idx, eq_id in enumerate(ordered_ids, start=1):
+                    ExaminationQuestion.objects.filter(pk=eq_id).update(question_number=offset + idx)
+                for idx, eq_id in enumerate(ordered_ids, start=1):
+                    ExaminationQuestion.objects.filter(pk=eq_id).update(question_number=idx)
                 exam.recalculate_totals()
             messages.info(request, 'Question removed and numbering updated.')
             return redirect('administrators:exam_builder', exam_id=exam.id)
@@ -1236,13 +1442,35 @@ def daily_schedule_view(request):
             return redirect('administrators:daily_schedule')
 
         if form.is_valid():
-            form.save()
+            schedule = form.save()
+            applied = apply_section_question_counts_to_active_tests(schedule, admin_user=request.user)
             _log_admin(request, 'UPDATE_DAILY_SCHEDULE', 'DailyQuestionSchedule', schedule.pk, {
                 'is_enabled': schedule.is_enabled,
                 'questions_per_subject': schedule.questions_per_subject,
+                'daily_exam_questions': schedule.daily_exam_questions,
+                'subject_exam_questions': schedule.subject_exam_questions,
+                'chapter_exam_questions': schedule.chapter_exam_questions,
                 'exam_rotation': schedule.exam_rotation,
+                'applied_tests': applied,
             })
-            messages.success(request, 'Daily AI Question Schedule updated.')
+            total_updated = applied['daily'] + applied['subject'] + applied['chapter']
+            messages.success(
+                request,
+                f"Section question counts saved & applied across {total_updated} active test(s) "
+                f"(Daily Long: {schedule.daily_exam_questions} Qs, Subject-Wise: {schedule.subject_exam_questions} Qs, "
+                f"Chapter-Wise: {schedule.chapter_exam_questions} Qs).",
+            )
+            if applied.get('skipped_attempted'):
+                messages.info(
+                    request,
+                    f"{applied['skipped_attempted']} active test(s) already have student attempts and were preserved unchanged for grading integrity.",
+                )
+            if applied.get('shortfall'):
+                messages.warning(
+                    request,
+                    'Some tests received fewer questions than configured due to Question Bank/AI availability: '
+                    + ', '.join(applied['shortfall'][:5]),
+                )
             return redirect('administrators:daily_schedule')
 
     recent_runs = DailyQuestionRun.objects.select_related('daily_exam')[:15]
@@ -1250,12 +1478,31 @@ def daily_schedule_view(request):
         PeriodicTestRotation.objects.filter(is_current=True)
         .select_related('examination', 'examination__subject', 'examination__chapter')
     )
+    active_counts = {
+        'daily': Examination.objects.filter(
+            status__in=[Examination.Status.PUBLISHED, Examination.Status.DRAFT],
+            is_active=True,
+            test_category=Examination.TestCategory.FULL_LENGTH,
+            code__startswith='DAILY-',
+        ).count(),
+        'subject': Examination.objects.filter(
+            status__in=[Examination.Status.PUBLISHED, Examination.Status.DRAFT],
+            is_active=True,
+            test_category=Examination.TestCategory.SUBJECT_WISE,
+        ).count(),
+        'chapter': Examination.objects.filter(
+            status__in=[Examination.Status.PUBLISHED, Examination.Status.DRAFT],
+            is_active=True,
+            test_category=Examination.TestCategory.CHAPTER_WISE,
+        ).count(),
+    }
     return render(request, 'admin/daily_schedule.html', {
         'schedule': schedule,
         'form': form,
         'recent_runs': recent_runs,
         'periodic_rotations': periodic_rotations,
         'periodic_ctx': get_periodic_refresh_context(),
+        'active_counts': active_counts,
     })
 
 
@@ -1280,12 +1527,23 @@ def daily_run_publish_view(request, run_id):
 def results_list_view(request):
     process_due_auto_releases()
     results = _filtered_results_queryset(request)
+    released_count = results.filter(
+        Q(is_released_to_student=True) | Q(examination__results_published_to_students=True)
+    ).count()
+    total_count = results.count()
+    avg_acc = round(float(results.aggregate(avg=Avg('accuracy_percentage'))['avg'] or 0), 1)
     page_obj = Paginator(results, 25).get_page(request.GET.get('page'))
     return render(request, 'admin/results_list.html', {
         'results': page_obj,
         'page_obj': page_obj,
         'examinations': Examination.objects.all().order_by('title'),
         'subjects': Subject.objects.all().order_by('display_order'),
+        'summary_stats': {
+            'total': total_count,
+            'released': released_count,
+            'hidden': max(0, total_count - released_count),
+            'avg_accuracy': avg_acc,
+        },
         'filters': {
             'student': request.GET.get('student', ''),
             'examination': request.GET.get('examination', ''),
@@ -1310,13 +1568,22 @@ def results_bulk_release_view(request):
     qs = ExaminationResult.objects.filter(pk__in=result_ids)
     if bulk_action == 'release':
         updated = qs.update(is_released_to_student=True, released_at=now, released_by=request.user, updated_at=now)
+        exam_ids = list(qs.values_list('examination_id', flat=True).distinct())
+        Examination.objects.filter(pk__in=exam_ids, results_published_by__isnull=True).update(
+            results_published_by=request.user,
+            updated_at=now,
+        )
         if request.POST.get('include_solutions') == '1':
-            exam_ids = list(qs.values_list('examination_id', flat=True).distinct())
             Examination.objects.filter(pk__in=exam_ids).update(show_solutions_to_students=True, updated_at=now)
+        notify_results_released(
+            qs.select_related('student', 'examination', 'released_by'),
+            publisher=request.user,
+        )
         _log_admin(request, 'BULK_RELEASE_RESULTS', 'ExaminationResult', ','.join(result_ids[:20]), {'count': updated})
         messages.success(request, f'Released {updated} examination result(s) to students.')
     else:
         updated = qs.update(is_released_to_student=False, released_at=None, released_by=None, updated_at=now)
+        revoke_results_notifications(results=qs)
         _log_admin(request, 'BULK_HIDE_RESULTS', 'ExaminationResult', ','.join(result_ids[:20]), {'count': updated})
         messages.info(request, f'Hid {updated} examination result(s) from students.')
     return redirect(request.META.get('HTTP_REFERER') or 'administrators:results_list')
@@ -1348,9 +1615,16 @@ def result_toggle_release_view(request, result_id):
     result.released_by = request.user if new_state else None
     result.save(update_fields=['is_released_to_student', 'released_at', 'released_by', 'updated_at'])
 
-    if not new_state and result.examination.results_published_to_students:
-        result.examination.results_published_to_students = False
-        result.examination.save(update_fields=['results_published_to_students', 'updated_at'])
+    if new_state:
+        if not result.examination.results_published_by:
+            result.examination.results_published_by = request.user
+            result.examination.save(update_fields=['results_published_by', 'updated_at'])
+        notify_results_released([result], publisher=request.user)
+    else:
+        if result.examination.results_published_to_students:
+            result.examination.results_published_to_students = False
+            result.examination.save(update_fields=['results_published_to_students', 'updated_at'])
+        revoke_results_notifications(results=[result])
 
     _log_admin(
         request,
@@ -1373,7 +1647,8 @@ def exam_toggle_results_release_view(request, exam_id):
     exam = get_object_or_404(Examination, pk=exam_id)
     new_state = not exam.results_published_to_students
     exam.results_published_to_students = new_state
-    exam.save(update_fields=['results_published_to_students', 'updated_at'])
+    exam.results_published_by = request.user if new_state else None
+    exam.save(update_fields=['results_published_to_students', 'results_published_by', 'updated_at'])
 
     now = timezone.now()
     if new_state:
@@ -1382,12 +1657,17 @@ def exam_toggle_results_release_view(request, exam_id):
             released_at=now,
             released_by=request.user,
         )
+        notify_results_released(
+            ExaminationResult.objects.filter(examination=exam).select_related('student', 'examination', 'released_by'),
+            publisher=request.user,
+        )
     else:
         ExaminationResult.objects.filter(examination=exam).update(
             is_released_to_student=False,
             released_at=None,
             released_by=None,
         )
+        revoke_results_notifications(examination=exam)
 
     _log_admin(
         request,
@@ -1452,11 +1732,19 @@ def leaderboard_view(request):
     else:
         ranked_results = []
 
+    leaderboard_stats = {
+        'total_ranked': len(ranked_results),
+        'top_score': ranked_results[0]['total_marks'] if ranked_results else 0,
+        'top_max': ranked_results[0]['max_marks'] if ranked_results else 0,
+        'top_accuracy': ranked_results[0]['accuracy'] if ranked_results else 0,
+    }
+
     return render(request, 'admin/leaderboard.html', {
         'mode': 'overall' if mode == 'overall' else 'exam',
         'exams': exams,
         'selected_exam': selected_exam,
         'ranked_results': ranked_results,
+        'leaderboard_stats': leaderboard_stats,
         'exam_type_filter': exam_type_filter,
         'test_category_filter': test_category_filter,
     })

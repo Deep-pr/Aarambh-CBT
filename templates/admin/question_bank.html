@@ -1,4 +1,5 @@
 {% extends 'layouts/portal_shell.html' %}
+{% load math_format %}
 {% block title %}Question Bank | Admin Console{% endblock %}
 {% block page_heading %}Question Bank{% endblock %}
 
@@ -137,7 +138,7 @@
                     </div>
                 {% endif %}
 
-                <div class="text-sm text-slate-900 leading-relaxed">{{ q.statement|linebreaksbr }}</div>
+                <div class="text-sm text-slate-900 leading-relaxed">{{ q.statement|format_math|linebreaksbr }}</div>
 
                 {% if q.diagram_svg %}
                     <div class="p-3 rounded-lg bg-[#F8FAFC] border border-slate-200 inline-block max-w-md">
@@ -146,16 +147,20 @@
                 {% endif %}
 
                 {% if q.options.all %}
-                    <div class="grid sm:grid-cols-2 gap-2 text-xs">
+                    <div class="grid sm:grid-cols-2 gap-2.5 text-xs">
                         {% for opt in q.options.all %}
-                            <div class="p-2.5 rounded-lg border {% if opt.is_correct %}bg-emerald-50 border-emerald-300 font-semibold text-emerald-900{% else %}bg-[#F8FAFC] border-slate-200 text-slate-700{% endif %}">
-                                ({{ opt.label }}) {{ opt.text }}
+                            <div class="p-3 rounded-xl border flex items-center gap-2.5 {% if opt.is_correct %}bg-emerald-50 border-emerald-300 font-semibold text-emerald-900{% else %}bg-[#F8FAFC] border-slate-200 text-slate-700{% endif %}">
+                                <span class="w-6 h-6 rounded-md border text-[11px] font-bold flex items-center justify-center shrink-0 {% if opt.is_correct %}bg-emerald-700 text-white border-emerald-700{% else %}bg-white text-navy-900 border-slate-300{% endif %}">{{ opt.label }}</span>
+                                <span class="min-w-0 overflow-x-auto py-0.5">{{ opt.text|format_option_math }}</span>
                             </div>
                         {% endfor %}
                     </div>
                 {% else %}
-                    <div class="text-xs font-mono bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-md px-3 py-1.5 inline-block">
-                        Correct Answer: {{ q.correct_answer }}
+                    <div class="text-xs font-mono bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-md px-3 py-1.5 inline-flex items-center gap-2">
+                        <span>Correct Answer: <strong>{{ q.correct_answer.value|default:q.correct_answer }}</strong></span>
+                        {% if q.correct_answer.tolerance %}
+                            <span class="text-[11px] opacity-80">(&plusmn;{{ q.correct_answer.tolerance }})</span>
+                        {% endif %}
                     </div>
                 {% endif %}
 
@@ -185,7 +190,8 @@
                             </div>
                         {% else %}
                             <div class="text-xs font-mono bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-md px-3 py-2">
-                                Correct Answer: {{ q.correct_answer }}
+                                Correct Answer: <strong>{{ q.correct_answer.value|default:q.correct_answer }}</strong>
+                                {% if q.correct_answer.tolerance %} (&plusmn;{{ q.correct_answer.tolerance }}){% endif %}
                             </div>
                         {% endif %}
                         <div class="p-3.5 rounded-lg bg-blue-50/60 border border-blue-200 text-xs text-slate-800 leading-relaxed">

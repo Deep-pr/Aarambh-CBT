@@ -48,10 +48,15 @@
                     {% for s in students %}
                         <tr>
                             <td class="px-3 py-2.5">
-                                <div class="font-semibold text-sm text-navy-900">{{ s.get_full_name|default:s.username }}</div>
-                                <div class="text-[11px] text-slate-500 flex flex-wrap items-center gap-1.5 mt-0.5">
-                                    <span>@{{ s.username }}</span>
-                                    <span class="font-mono bg-slate-100 px-1.5 py-0.5 rounded text-[10px] text-slate-600">{{ s.student_profile.roll_number|default:"—" }}</span>
+                                <div class="flex items-center gap-2.5">
+                                    {% include 'includes/user_avatar_badge.html' with avatar_user=s size_classes='w-8 h-8 text-[10px]' %}
+                                    <div class="min-w-0">
+                                        <div class="font-semibold text-sm text-navy-900 truncate">{{ s.get_full_name|default:s.username }}</div>
+                                        <div class="text-[11px] text-slate-500 flex flex-wrap items-center gap-1.5 mt-0.5">
+                                            <span>@{{ s.username }}</span>
+                                            <span class="font-mono bg-slate-100 px-1.5 py-0.5 rounded text-[10px] text-slate-600">{{ s.student_profile.roll_number|default:"—" }}</span>
+                                        </div>
+                                    </div>
                                 </div>
                             </td>
                             <td class="px-3 py-2.5 text-slate-600">

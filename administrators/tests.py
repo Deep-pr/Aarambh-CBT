@@ -82,15 +82,26 @@ class AdminAndStudentTemplateSmokeTests(TestCase):
             self.assertEqual(c.get(url).status_code, 200)
 
         c.force_login(self.student)
-        for url in [
-            reverse('students:dashboard'),
-            reverse('students:history'),
-            reverse('students:scoreboard'),
-            reverse('students:revision_hub'),
-            reverse('students:profile'),
-            reverse('examinations:instructions', args=[self.exam.id]),
-        ]:
-            self.assertEqual(c.get(url).status_code, 200)
+        student_pages = [
+            (reverse('students:dashboard'), 'Candidate Overview'),
+            (reverse('students:jee_main'), 'JEE Main Mock Examinations'),
+            (reverse('students:jee_advanced'), 'JEE Advanced Mock Examinations'),
+            (reverse('students:neet'), 'NEET UG Mock Examinations'),
+            (reverse('students:mock_tests'), 'Daily &amp; Full-Length Mock Tests'),
+            (reverse('students:subject_practice'), 'Subject-Wise Mock Tests'),
+            (reverse('students:chapter_practice'), 'Chapter-Wise Practice Drills'),
+            (reverse('students:history'), 'Examination History'),
+            (reverse('students:scoreboard'), 'Competition Scoreboard'),
+            (reverse('students:revision_hub'), 'Revision Hub'),
+            (reverse('students:profile'), 'Profile &amp; Settings'),
+            (reverse('students:profile') + '?tab=edit', 'Edit Personal Identity'),
+            (reverse('students:profile') + '?tab=security', 'Profile &amp; Settings'),
+            (reverse('examinations:instructions', args=[self.exam.id]), self.exam.title),
+        ]
+        for url, expected_text in student_pages:
+            resp = c.get(url)
+            self.assertEqual(resp.status_code, 200, f'Student page {url} returned {resp.status_code}')
+            self.assertIn(expected_text, resp.content.decode('utf-8'))
 
     def test_all_admin_pages_render_200(self):
         c = Client()
@@ -500,3 +511,123 @@ class AdminAndStudentTemplateSmokeTests(TestCase):
         self.exam.refresh_from_db()
         self.assertEqual(self.exam.status, Examination.Status.ARCHIVED)
         self.assertFalse(self.exam.is_active)
+
+    def test_exam_builder_add_quantity_safe_remove_datetime_edit_and_ai_form_clean(self):
+        from administrators.forms import AIGenerationForm
+
+        c_adm = Client()
+        c_adm.force_login(self.admin)
+
+        for idx in range(1, 5):
+            Question.objects.create(
+                exam_type='JEE_MAIN',
+                subject=self.physics,
+                chapter=self.chapter,
+                question_type=Question.QuestionType.INTEGER,
+                statement=f'Approved bulk add question #{idx}',
+                correct_answer={'value': idx},
+                explanation=f'Explanation {idx}',
+                approval_status=Question.ApprovalStatus.APPROVED,
+                is_active=True,
+                created_by=self.admin,
+            )
+
+        # Quick-add 3 approved questions to section via Exam Builder
+        add_resp = c_adm.post(reverse('administrators:exam_builder', args=[self.exam.id]), {
+            'action': 'add_quantity',
+            'section_id': self.sec.id,
+            'quantity': '3',
+        }, follow=True)
+        self.assertEqual(add_resp.status_code, 200)
+        self.exam.refresh_from_db()
+        self.assertEqual(self.exam.total_questions, 4)
+
+        # Safe remove renumbering leaves contiguous 1..3
+        mid_eq = self.exam.exam_questions.order_by('question_number')[1]
+        rem_resp = c_adm.post(reverse('administrators:exam_builder', args=[self.exam.id]), {
+            'action': 'remove_question',
+            'exam_question_id': mid_eq.id,
+        }, follow=True)
+        self.assertEqual(rem_resp.status_code, 200)
+        self.exam.refresh_from_db()
+        self.assertEqual(list(self.exam.exam_questions.order_by('question_number').values_list('question_number', flat=True)), [1, 2, 3])
+
+        # Edit examination datetime-local rendering preserves scheduled_end ISO T format
+        self.exam.scheduled_end = timezone.now() + timedelta(days=1)
+        self.exam.save(update_fields=['scheduled_end'])
+        edit_html = c_adm.get(reverse('administrators:exam_edit', args=[self.exam.id])).content.decode('utf-8')
+        expected_iso = timezone.localtime(self.exam.scheduled_end).strftime('%Y-%m-%dT%H:%M')
+        self.assertIn(expected_iso, edit_html)
+
+        # AIGenerationForm rejects mismatched subject/chapter
+        chem = Subject.objects.create(name='Chemistry', code='CHM', display_order=2)
+        bad_ai_form = AIGenerationForm({
+            'exam_type': 'JEE_MAIN',
+            'subject': chem.id,
+            'chapter': self.chapter.id,
+            'difficulty': 'MODERATE',
+            'question_type': 'SINGLE_MCQ',
+            'count': 3,
+            'positive_marks': '4.00',
+            'negative_marks': '1.00',
+        })
+        self.assertFalse(bad_ai_form.is_valid())
+        self.assertIn('chapter', bad_ai_form.errors)
+
+    def test_syllabus_governance_create_edit_toggle_and_safe_delete(self):
+        c_adm = Client()
+        c_adm.force_login(self.admin)
+
+        url = reverse('administrators:syllabus')
+        r_get = c_adm.get(url)
+        self.assertEqual(r_get.status_code, 200)
+        self.assertContains(r_get, 'Subjects, Chapters &amp; Syllabus Governance')
+
+        # Create a chapter & topic
+        c_adm.post(url, {
+            'form_action': 'create_chapter',
+            'subject': self.physics.id,
+            'name': 'Wave Optics',
+            'code': 'PHY-WOPT',
+            'exam_relevance': Chapter.ExamRelevance.BOTH,
+            'class_level': Chapter.ClassLevel.CLASS_12,
+            'display_order': 2,
+            'is_active': 'on',
+        })
+        new_ch = Chapter.objects.get(subject=self.physics, name='Wave Optics')
+
+        c_adm.post(url, {
+            'form_action': 'create_topic',
+            'chapter': new_ch.id,
+            'name': 'Young Double Slit Experiment',
+            'is_active': 'on',
+        })
+        self.assertTrue(new_ch.topics.filter(name='Young Double Slit Experiment').exists())
+
+        # Edit chapter
+        c_adm.post(url, {
+            'form_action': 'edit_chapter',
+            'chapter_id': new_ch.id,
+            'subject': self.physics.id,
+            'name': 'Wave Optics & Interference',
+            'code': 'PHY-WOPT2',
+            'exam_relevance': Chapter.ExamRelevance.ALL,
+            'class_level': Chapter.ClassLevel.BOTH,
+            'display_order': 3,
+            'is_active': 'on',
+        })
+        new_ch.refresh_from_db()
+        self.assertEqual(new_ch.name, 'Wave Optics & Interference')
+        self.assertEqual(new_ch.exam_relevance, Chapter.ExamRelevance.ALL)
+
+        # Toggle chapter active status
+        c_adm.post(url, {'form_action': 'toggle_chapter', 'chapter_id': new_ch.id})
+        new_ch.refresh_from_db()
+        self.assertFalse(new_ch.is_active)
+
+        # Linked chapter (self.chapter has self.q) cannot be deleted; unused chapter can be deleted
+        c_adm.post(url, {'form_action': 'delete_chapter', 'chapter_id': self.chapter.id})
+        self.assertTrue(Chapter.objects.filter(pk=self.chapter.id).exists())
+
+        c_adm.post(url, {'form_action': 'delete_chapter', 'chapter_id': new_ch.id})
+        self.assertFalse(Chapter.objects.filter(pk=new_ch.id).exists())

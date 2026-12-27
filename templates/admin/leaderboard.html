@@ -4,6 +4,29 @@
 
 {% block portal_content %}
 <div class="space-y-6 animate-fade-up">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="saas-card p-4">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Ranking Scope</div>
+            <div class="text-sm font-bold text-navy-900 mt-1.5 truncate">
+                {% if mode == 'overall' %}Overall Merit{% elif selected_exam %}{{ selected_exam.code }}{% else %}—{% endif %}
+            </div>
+        </div>
+        <div class="saas-card p-4">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Ranked Candidates</div>
+            <div class="text-2xl font-extrabold font-mono text-navy-900 mt-1">{{ leaderboard_stats.total_ranked }}</div>
+        </div>
+        <div class="saas-card p-4">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Top Score</div>
+            <div class="text-2xl font-extrabold font-mono text-emerald-700 mt-1">
+                {{ leaderboard_stats.top_score }}<span class="text-xs font-normal text-slate-400"> / {{ leaderboard_stats.top_max }}</span>
+            </div>
+        </div>
+        <div class="saas-card p-4">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Top Accuracy</div>
+            <div class="text-2xl font-extrabold font-mono text-blue-600 mt-1">{{ leaderboard_stats.top_accuracy }}%</div>
+        </div>
+    </div>
+
     <div class="saas-card p-4 flex flex-wrap items-end justify-between gap-4">
         <form method="get" class="flex flex-wrap items-end gap-3">
             <div>

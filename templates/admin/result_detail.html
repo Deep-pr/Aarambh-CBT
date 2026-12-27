@@ -22,7 +22,7 @@
                 &bull; Tab Switches: <strong class="{% if result.attempt.tab_switch_count > 0 %}text-amber-600{% else %}text-emerald-700{% endif %}">{{ result.attempt.tab_switch_count }}</strong>
             </p>
         </div>
-        <div class="text-right space-y-2.5">
+        <div class="sm:text-right space-y-2.5">
             <div>
                 <div class="text-xs text-slate-500">Final Score</div>
                 <div class="text-3xl font-extrabold font-mono text-navy-900">{{ result.total_marks }} <span class="text-base font-normal text-slate-400">/ {{ result.max_marks }}</span></div>

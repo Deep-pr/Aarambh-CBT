@@ -400,6 +400,10 @@ class JEEMockPlatformSecurityAndWorkflowTests(TestCase):
         self.assertIn('Rank #1 out of 2 Competitors', sb_after_a)
         self.assertIn('8.0', sb_after_a)
         self.assertIn('100.0%', sb_after_a)
+        self.assertIn('scoreboard-total-students-section', sb_after_a)
+
+        dash_after_a = client_a.get(reverse('students:dashboard')).content.decode('utf-8')
+        self.assertIn('Total Students Competition Score', dash_after_a)
 
         sb_overall = client_b.get(reverse('students:scoreboard') + '?mode=overall').content.decode('utf-8')
         self.assertIn('Rank #2 out of 2 Competitors', sb_overall)
@@ -672,3 +676,222 @@ class JEEMockPlatformSecurityAndWorkflowTests(TestCase):
         c.post(reverse('examinations:submit', args=[attempt.id]), json.dumps({'auto': False}), content_type='application/json')
         c.post(reverse('examinations:submit', args=[attempt.id]), json.dumps({'auto': False}), content_type='application/json')
         self.assertEqual(ExaminationResult.objects.filter(attempt=attempt).count(), 1)
+
+    def test_practice_hubs_mistake_classification_publisher_photo_auto_scoreboard_and_separate_edit_profile(self):
+        import io
+        import tempfile
+        from PIL import Image
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        # 1. Dedicated Subject Practice & Chapter Practice endpoints render matching published tests
+        sub_exam = Examination.objects.create(
+            title='Physics Subject Drill',
+            code='SUB-PHY-TEST',
+            exam_type=Examination.ExamType.JEE_MAIN,
+            test_category=Examination.TestCategory.SUBJECT_WISE,
+            subject=self.physics,
+            duration_minutes=45,
+            status=Examination.Status.PUBLISHED,
+            created_by=self.admin,
+        )
+        ch_exam = Examination.objects.create(
+            title='Kinematics Chapter Drill',
+            code='CHP-KIN-TEST',
+            exam_type=Examination.ExamType.JEE_MAIN,
+            test_category=Examination.TestCategory.CHAPTER_WISE,
+            subject=self.physics,
+            chapter=self.chapter,
+            duration_minutes=30,
+            status=Examination.Status.PUBLISHED,
+            created_by=self.admin,
+        )
+
+        c_a = Client()
+        c_a.force_login(self.student_a)
+        sub_page = c_a.get(reverse('students:subject_practice'))
+        self.assertEqual(sub_page.status_code, 200)
+        self.assertContains(sub_page, 'Physics Subject Drill')
+        self.assertNotContains(sub_page, 'Kinematics Chapter Drill')
+
+        ch_page = c_a.get(reverse('students:chapter_practice') + f'?chapter={self.chapter.id}')
+        self.assertEqual(ch_page.status_code, 200)
+        self.assertContains(ch_page, 'Kinematics Chapter Drill')
+        self.assertNotContains(ch_page, 'Physics Subject Drill')
+
+        # 2. Admin uploads a profile photo & publishes only student_a's result (leaving student_b unreleased)
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                buf = io.BytesIO()
+                Image.new('RGB', (48, 48), color=(37, 99, 235)).save(buf, format='PNG')
+                buf.seek(0)
+                admin_avatar = SimpleUploadedFile('admin_pic.png', buf.read(), content_type='image/png')
+
+                self.admin.first_name = 'Vikram'
+                self.admin.last_name = 'Rao'
+                self.admin.save()
+
+                c_admin = Client()
+                c_admin.force_login(self.admin)
+                c_admin.post(reverse('administrators:api_photo_upload'), {'avatar': admin_avatar})
+                self.admin.refresh_from_db()
+                self.assertTrue(bool(self.admin.avatar))
+
+                # Media file is viewable via /media/ route even when DEBUG=False
+                with override_settings(DEBUG=False):
+                    media_resp = c_a.get(self.admin.avatar.url)
+                    self.assertEqual(media_resp.status_code, 200)
+                    media_resp.close()
+
+                # student_a submits an incorrect answer, student_b submits a correct answer
+                self.exam.show_solutions_to_students = True
+                self.exam.save(update_fields=['show_solutions_to_students'])
+
+                c_a.post(reverse('examinations:start', args=[self.exam.id]), {'agree_instructions': '1'})
+                att_a = ExaminationAttempt.objects.get(student=self.student_a, examination=self.exam)
+                c_a.post(
+                    reverse('examinations:api_save', args=[att_a.id]),
+                    json.dumps({'exam_question_id': self.eq1.id, 'selected_options': ['A']}),
+                    content_type='application/json',
+                )
+                c_a.post(
+                    reverse('examinations:submit', args=[att_a.id]),
+                    json.dumps({'auto': False}),
+                    content_type='application/json',
+                )
+                res_a = ExaminationResult.objects.get(attempt=att_a)
+
+                c_b = Client()
+                c_b.force_login(self.student_b)
+                c_b.post(reverse('examinations:start', args=[self.exam.id]), {'agree_instructions': '1'})
+                att_b = ExaminationAttempt.objects.get(student=self.student_b, examination=self.exam)
+                c_b.post(
+                    reverse('examinations:api_save', args=[att_b.id]),
+                    json.dumps({'exam_question_id': self.eq1.id, 'selected_options': ['B']}),
+                    content_type='application/json',
+                )
+                c_b.post(
+                    reverse('examinations:submit', args=[att_b.id]),
+                    json.dumps({'auto': False}),
+                    content_type='application/json',
+                )
+
+                # Admin releases ONLY student_a's individual result -> scoreboard & competition auto-update
+                c_admin.post(reverse('administrators:result_toggle_release', args=[res_a.id]))
+
+                sb_html = c_a.get(reverse('students:scoreboard')).content.decode('utf-8')
+                self.assertIn('Rank #1 out of 1 Competitor', sb_html)
+                self.assertIn('Vikram Rao', sb_html)
+                self.assertIn(self.admin.avatar.url, sb_html)
+                self.assertNotIn('student_b', sb_html)
+
+                # Result & Dashboard show which admin published it + photo preview trigger
+                res_html = c_a.get(reverse('students:result_detail', args=[att_a.id])).content.decode('utf-8')
+                self.assertIn('Published by', res_html)
+                self.assertIn('Vikram Rao', res_html)
+                self.assertIn(self.admin.avatar.url, res_html)
+                self.assertIn('data-avatar-preview-src', res_html)
+
+                # 3. Mistakes on Revision Hub are classified under the Mock Test's name
+                rev_html = c_a.get(reverse('students:revision_hub')).content.decode('utf-8')
+                self.assertIn('Mistake Notebook by Mock Test', rev_html)
+                self.assertIn(self.exam.title, rev_html)
+                self.assertIn('1 Mistake', rev_html)
+
+        # 4. Edit Personal Identity lives in its own separate section (?tab=edit), hidden on Overview
+        prof_overview = c_a.get(reverse('students:profile')).content.decode('utf-8')
+        self.assertRegex(prof_overview, r'id="tab-panel-overview" class="profile-tab-panel\s*"')
+        self.assertRegex(prof_overview, r'id="tab-panel-edit" class="profile-tab-panel hidden"')
+
+        prof_edit = c_a.get(reverse('students:profile') + '?tab=edit').content.decode('utf-8')
+        self.assertRegex(prof_edit, r'id="tab-panel-overview" class="profile-tab-panel hidden"')
+        self.assertRegex(prof_edit, r'id="tab-panel-edit" class="profile-tab-panel\s*"')
+
+        c_admin = Client()
+        c_admin.force_login(self.admin)
+        admin_overview = c_admin.get(reverse('administrators:profile')).content.decode('utf-8')
+        self.assertRegex(admin_overview, r'id="admin-panel-overview" class="admin-tab-panel\s*"')
+        self.assertRegex(admin_overview, r'id="admin-panel-edit" class="admin-tab-panel hidden"')
+        admin_edit = c_admin.get(reverse('administrators:profile') + '?tab=edit').content.decode('utf-8')
+        self.assertRegex(admin_edit, r'id="admin-panel-edit" class="admin-tab-panel\s*"')
+
+    def test_examination_history_auto_finalizes_expired_attempts_and_shows_release_status(self):
+        expired_att = ExaminationAttempt.objects.create(
+            student=self.student_a,
+            examination=self.exam,
+            expires_at=timezone.now() - timedelta(minutes=15),
+            status=ExaminationAttempt.Status.IN_PROGRESS,
+        )
+        c_a = Client()
+        c_a.force_login(self.student_a)
+        hist_resp = c_a.get(reverse('students:history'))
+        self.assertEqual(hist_resp.status_code, 200)
+        hist_html = hist_resp.content.decode('utf-8')
+
+        expired_att.refresh_from_db()
+        self.assertEqual(expired_att.status, ExaminationAttempt.Status.AUTO_SUBMITTED)
+        self.assertIn('Auto-Submitted', hist_html)
+        self.assertIn('Result Pending Admin Release', hist_html)
+        self.assertNotIn('>Resume<', hist_html)
+
+        # Admin releases result -> History shows Released badge & View Result without leaking scores on unreleased rows
+        res = ExaminationResult.objects.get(attempt=expired_att)
+        c_adm = Client()
+        c_adm.force_login(self.admin)
+        c_adm.post(reverse('administrators:result_toggle_release', args=[res.id]))
+
+        hist_after = c_a.get(reverse('students:history')).content.decode('utf-8')
+        self.assertIn('View Result', hist_after)
+        self.assertIn('Released', hist_after)
+
+    def test_student_notification_created_on_score_release_marked_read_and_revoked_on_hide(self):
+        from students.models import StudentNotification
+
+        c_a = Client()
+        c_a.force_login(self.student_a)
+        c_a.post(reverse('examinations:start', args=[self.exam.id]), {'agree_instructions': '1'})
+        att = ExaminationAttempt.objects.get(student=self.student_a, examination=self.exam)
+        c_a.post(
+            reverse('examinations:api_save', args=[att.id]),
+            json.dumps({'exam_question_id': self.eq1.id, 'selected_options': ['B']}),
+            content_type='application/json',
+        )
+        c_a.post(reverse('examinations:submit', args=[att.id]), json.dumps({'auto': False}), content_type='application/json')
+        res = ExaminationResult.objects.get(attempt=att)
+
+        # Before release: zero notifications exist
+        self.assertEqual(StudentNotification.objects.filter(student=self.student_a).count(), 0)
+        dash_before = c_a.get(reverse('students:dashboard')).content.decode('utf-8')
+        self.assertNotIn('Score Released:', dash_before)
+
+        # Admin releases result -> student receives notification in top notification section
+        c_adm = Client()
+        c_adm.force_login(self.admin)
+        c_adm.post(reverse('administrators:result_toggle_release', args=[res.id]))
+
+        notifs = StudentNotification.objects.filter(student=self.student_a, result=res)
+        self.assertEqual(notifs.count(), 1)
+        notif = notifs.first()
+        self.assertFalse(notif.is_read)
+
+        dash_after = c_a.get(reverse('students:dashboard')).content.decode('utf-8')
+        self.assertIn('student-notifications-dropdown', dash_after)
+        self.assertIn(f'Score Released: {self.exam.title}', dash_after)
+        self.assertIn('(1 unread)', dash_after)
+
+        # Opening result detail marks notification read automatically
+        c_a.get(reverse('students:result_detail', args=[att.id]))
+        notif.refresh_from_db()
+        self.assertTrue(notif.is_read)
+
+        # Mark-read API succeeds and clears unread count
+        mark_resp = c_a.post(
+            reverse('students:api_mark_notifications_read'),
+            json.dumps({}),
+            content_type='application/json',
+        )
+        self.assertEqual(mark_resp.status_code, 200)
+        self.assertEqual(mark_resp.json()['unread_count'], 0)
+
+        # Hiding/revoking result removes notification cleanly
+        c_adm.post(reverse('administrators:result_toggle_release', args=[res.id]))
+        self.assertEqual(StudentNotification.objects.filter(student=self.student_a, result=res).count(), 0)

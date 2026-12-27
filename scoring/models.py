@@ -48,6 +48,10 @@ class ExaminationResult(models.Model):
     def is_visible_to_student(self) -> bool:
         return bool(self.is_released_to_student or self.examination.results_published_to_students)
 
+    @property
+    def publisher_admin(self):
+        return self.released_by or self.examination.results_published_by or self.examination.created_by
+
     class Meta:
         ordering = ['-total_marks', '-accuracy_percentage', 'evaluated_at']
         indexes = [

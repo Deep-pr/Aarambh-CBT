@@ -9,68 +9,110 @@
 {% endblock %}
 
 {% block portal_content %}
-<div class="saas-card overflow-hidden animate-fade-up">
-    <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-        <div>
-            <h2 class="font-display text-base font-bold text-navy-900">All Examination Attempts</h2>
-            <p class="text-xs text-slate-500 mt-0.5">Scores unlock only when explicitly released by an administrator.</p>
+<div class="space-y-5 animate-fade-up">
+    <!-- Summary KPI Strip (Counts only — zero score leakage) -->
+    <div class="grid grid-cols-3 gap-3 sm:gap-4">
+        <div class="saas-card p-4">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Total Attempts</div>
+            <div class="text-xl sm:text-2xl font-extrabold font-mono text-navy-900 mt-1">{{ total_attempts_count }}</div>
         </div>
-        <span class="text-xs font-mono text-slate-400">{{ attempts|length }} record{{ attempts|length|pluralize }}</span>
+        <div class="saas-card p-4">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Submitted</div>
+            <div class="text-xl sm:text-2xl font-extrabold font-mono text-emerald-700 mt-1">{{ completed_attempts_count }}</div>
+        </div>
+        <div class="saas-card p-4">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Released Results</div>
+            <div class="text-xl sm:text-2xl font-extrabold font-mono text-blue-600 mt-1">{{ released_results_count }}</div>
+        </div>
     </div>
-    {% if attempts %}
-        <div class="overflow-x-auto">
-            <table class="w-full text-xs text-left table-pro">
-                <thead>
-                    <tr>
-                        <th class="px-3 py-3">Examination</th>
-                        <th class="px-2.5 py-3">Track</th>
-                        <th class="px-2.5 py-3">Session Timing</th>
-                        <th class="px-2.5 py-3">Status</th>
-                        <th class="px-3 py-3 text-right">Actions</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-200 text-xs">
-                    {% for att in attempts %}
+
+    <div class="saas-card overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h2 class="font-display text-base font-bold text-navy-900">All Examination Attempts</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Scores unlock only when explicitly released by an administrator.</p>
+            </div>
+            <span class="text-xs font-mono text-slate-400">{{ total_attempts_count }} record{{ total_attempts_count|pluralize }}</span>
+        </div>
+        {% if attempts %}
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left table-pro">
+                    <thead>
                         <tr>
-                            <td class="px-3 py-3 font-semibold text-navy-900">
-                                <div>{{ att.examination.title }}</div>
-                                <div class="text-[11px] font-normal text-slate-500 mt-0.5">{{ att.examination.get_test_category_display }}</div>
-                            </td>
-                            <td class="px-2.5 py-3 text-slate-600 whitespace-nowrap">{{ att.examination.get_exam_type_display }}</td>
-                            <td class="px-2.5 py-3 text-slate-500 font-mono text-[11px]">
-                                <div>Start: {{ att.started_at|date:"d M, H:i" }}</div>
-                                <div>Sub: {{ att.submitted_at|date:"d M, H:i"|default:"—" }}</div>
-                            </td>
-                            <td class="px-2.5 py-3 whitespace-nowrap">
-                                {% if att.status == 'IN_PROGRESS' %}
-                                    <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">In Progress</span>
-                                {% else %}
-                                    <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">{{ att.get_status_display }}</span>
-                                {% endif %}
-                            </td>
-                            <td class="px-3 py-3 text-right space-x-2 whitespace-nowrap">
-                                {% if att.status == 'IN_PROGRESS' %}
-                                    <a href="{% url 'examinations:interface' att.id %}" class="btn-primary px-3 py-1.5 text-xs">Resume</a>
-                                {% else %}
-                                    {% if att.id in released_results_by_attempt %}
-                                        <a href="{% url 'students:result_detail' att.id %}" class="px-3 py-1.5 rounded-md bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">View Result</a>
-                                    {% else %}
-                                        <span class="text-xs text-slate-400">Result Pending Admin Release</span>
-                                    {% endif %}
-                                    <a href="{% url 'examinations:receipt' att.id %}" class="text-xs font-semibold text-blue-600 hover:underline">Receipt</a>
-                                {% endif %}
-                            </td>
+                            <th class="px-4 py-3">Examination</th>
+                            <th class="px-3 py-3">Track</th>
+                            <th class="px-3 py-3">Session Timing</th>
+                            <th class="px-3 py-3">Status</th>
+                            <th class="px-4 py-3 text-right">Actions</th>
                         </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-    {% else %}
-        <div class="p-12 text-center space-y-2">
-            <div class="text-sm font-semibold text-navy-900">No examination attempts recorded yet</div>
-            <p class="text-xs text-slate-500">Start any daily, subject-wise, or chapter-wise mock test from your dashboard.</p>
-            <a href="{% url 'students:dashboard' %}" class="btn-primary mt-2 px-4 py-2 text-xs">Browse Tests</a>
-        </div>
-    {% endif %}
+                    </thead>
+                    <tbody class="divide-y divide-slate-200 text-xs">
+                        {% for att in attempts %}
+                            <tr>
+                                <td class="px-4 py-3.5 font-semibold text-navy-900">
+                                    <div>{{ att.examination.title }}</div>
+                                    <div class="text-[11px] font-normal text-slate-500 mt-0.5">
+                                        {{ att.examination.get_test_category_display }}
+                                        {% if att.examination.subject %}&bull; {{ att.examination.subject.name }}{% endif %}
+                                    </div>
+                                </td>
+                                <td class="px-3 py-3.5 text-slate-600 whitespace-nowrap">{{ att.examination.get_exam_type_display }}</td>
+                                <td class="px-3 py-3.5 text-slate-500 font-mono text-[11px] whitespace-nowrap">
+                                    <div>Start: {{ att.started_at|date:"d M Y, H:i" }}</div>
+                                    <div>Sub: {{ att.submitted_at|date:"d M Y, H:i"|default:"—" }}</div>
+                                </td>
+                                <td class="px-3 py-3.5 whitespace-nowrap">
+                                    {% if att.status == 'IN_PROGRESS' %}
+                                        <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">In Progress</span>
+                                    {% elif att.released_result %}
+                                        <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Released</span>
+                                    {% else %}
+                                        <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">{{ att.get_status_display }}</span>
+                                    {% endif %}
+                                </td>
+                                <td class="px-4 py-3.5 text-right whitespace-nowrap">
+                                    {% if att.status == 'IN_PROGRESS' %}
+                                        <a href="{% url 'examinations:interface' att.id %}" class="btn-primary px-3 py-1.5 text-xs">Resume</a>
+                                    {% elif att.released_result %}
+                                        <div class="inline-flex flex-wrap items-center justify-end gap-2.5">
+                                            {% if att.released_result.publisher_admin %}
+                                                <span class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-[#F8FAFC] border border-slate-200 text-[11px] text-slate-600">
+                                                    {% include 'includes/user_avatar_badge.html' with avatar_user=att.released_result.publisher_admin size_classes='w-5 h-5 text-[8px]' %}
+                                                    <span class="hidden sm:inline">By <strong class="text-navy-900">{{ att.released_result.publisher_admin.get_full_name|default:att.released_result.publisher_admin.username }}</strong></span>
+                                                    {% if att.released_result.publisher_admin.avatar %}
+                                                        <button type="button"
+                                                                data-avatar-preview-src="{{ att.released_result.publisher_admin.avatar.url }}"
+                                                                data-avatar-preview-name="{{ att.released_result.publisher_admin.get_full_name|default:att.released_result.publisher_admin.username }}"
+                                                                data-avatar-preview-role="{{ att.released_result.publisher_admin.display_subtitle }}"
+                                                                class="text-[10px] font-semibold text-blue-600 hover:underline">
+                                                            View Photo
+                                                        </button>
+                                                    {% endif %}
+                                                </span>
+                                            {% endif %}
+                                            <a href="{% url 'students:result_detail' att.id %}" class="px-3 py-1.5 rounded-md bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">View Result</a>
+                                            <a href="{% url 'examinations:receipt' att.id %}" class="text-xs font-semibold text-blue-600 hover:underline">Receipt</a>
+                                        </div>
+                                    {% else %}
+                                        <div class="inline-flex items-center gap-3">
+                                            <span class="text-xs text-slate-400">Result Pending Admin Release</span>
+                                            <a href="{% url 'examinations:receipt' att.id %}" class="text-xs font-semibold text-blue-600 hover:underline">Receipt</a>
+                                        </div>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="p-12 text-center space-y-2">
+                <div class="text-sm font-semibold text-navy-900">No examination attempts recorded yet</div>
+                <p class="text-xs text-slate-500">Start any daily, subject-wise, or chapter-wise mock test from your dashboard.</p>
+                <a href="{% url 'students:dashboard' %}" class="btn-primary mt-2 px-4 py-2 text-xs">Browse Tests</a>
+            </div>
+        {% endif %}
+    </div>
+    {% include 'includes/pagination.html' %}
 </div>
 {% endblock %}

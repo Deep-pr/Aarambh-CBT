@@ -7,10 +7,15 @@
             <div class="ig-story-ring shrink-0">
                 <div id="avatar-preview-box" class="w-16 h-16 sm:w-18 sm:h-18 rounded-full overflow-hidden ring-2 ring-white bg-gradient-to-br {{ user.avatar_gradient_class }} flex items-center justify-center text-white font-extrabold text-lg">
                     {% if user.avatar %}
-                        <img id="avatar-preview-img" src="{{ user.avatar.url }}" alt="Avatar" class="w-full h-full object-cover">
+                        <img id="avatar-preview-img" src="{{ user.avatar.url }}" alt="Avatar"
+                             data-avatar-preview-src="{{ user.avatar.url }}"
+                             data-avatar-preview-name="{{ user.get_full_name|default:user.username }}"
+                             data-avatar-preview-role="{{ user.display_subtitle }}"
+                             title="View profile photo"
+                             class="w-full h-full object-cover cursor-pointer">
                         <span id="avatar-preview-initials" class="hidden">{{ user.initials }}</span>
                     {% else %}
-                        <img id="avatar-preview-img" src="" alt="Avatar" class="hidden w-full h-full object-cover">
+                        <img id="avatar-preview-img" src="" alt="Avatar" class="hidden w-full h-full object-cover cursor-pointer">
                         <span id="avatar-preview-initials">{{ user.initials }}</span>
                     {% endif %}
                 </div>
@@ -23,6 +28,13 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button id="btn-view-avatar-instant" type="button"
+                    data-avatar-preview-src="{% if user.avatar %}{{ user.avatar.url }}{% endif %}"
+                    data-avatar-preview-name="{{ user.get_full_name|default:user.username }}"
+                    data-avatar-preview-role="{{ user.display_subtitle }}"
+                    class="{% if not user.avatar %}hidden {% endif %}px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-navy-900 transition-colors">
+                View photo
+            </button>
             <label for="id_avatar_input" class="btn-press cursor-pointer px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold shadow-sm transition-colors">
                 Change photo
             </label>
@@ -71,6 +83,8 @@
     const dropzone = document.getElementById('avatar-dropzone');
     const fileInput = document.getElementById('id_avatar_input');
     const removeBtn = document.getElementById('btn-remove-avatar-instant');
+    const viewAvatarBtn = document.getElementById('btn-view-avatar-instant');
+    const heroViewPhotoBtn = document.getElementById('hero-view-photo-btn');
     const removeFlag = document.getElementById('id_remove_avatar_flag');
     const statusEl = document.getElementById('avatar-upload-status');
     const boxEl = document.getElementById('avatar-preview-box');
@@ -112,17 +126,29 @@
             if (avatarUrl) {
                 img.src = avatarUrl;
                 img.classList.remove('hidden');
+                if (imgId === 'avatar-preview-img' || imgId === 'hero-avatar-img') {
+                    img.setAttribute('data-avatar-preview-src', avatarUrl);
+                }
                 init.classList.add('hidden');
             } else {
                 img.src = '';
                 img.classList.add('hidden');
+                img.removeAttribute('data-avatar-preview-src');
                 if (initials) init.textContent = initials;
                 init.classList.remove('hidden');
             }
         });
-        if (removeBtn) {
-            removeBtn.classList.toggle('hidden', !avatarUrl);
-        }
+        [removeBtn, viewAvatarBtn, heroViewPhotoBtn].forEach((btn) => {
+            if (!btn) return;
+            btn.classList.toggle('hidden', !avatarUrl);
+            if (btn === viewAvatarBtn || btn === heroViewPhotoBtn) {
+                if (avatarUrl) {
+                    btn.setAttribute('data-avatar-preview-src', avatarUrl);
+                } else {
+                    btn.removeAttribute('data-avatar-preview-src');
+                }
+            }
+        });
     };
 
     async function handleSelectedFile(file) {

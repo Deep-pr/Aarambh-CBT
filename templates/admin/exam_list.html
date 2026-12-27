@@ -13,6 +13,65 @@
 
 {% block portal_content %}
 <div class="space-y-6 animate-fade-up">
+    <!-- Examination Summary Strip -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="saas-card p-4">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Total Examinations</div>
+            <div class="text-2xl font-extrabold font-mono text-navy-900 mt-1">{{ summary.total }}</div>
+        </div>
+        <div class="saas-card p-4">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Published Live</div>
+            <div class="text-2xl font-extrabold font-mono text-emerald-700 mt-1">{{ summary.published }}</div>
+        </div>
+        <div class="saas-card p-4">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Drafts</div>
+            <div class="text-2xl font-extrabold font-mono text-amber-700 mt-1">{{ summary.draft }}</div>
+        </div>
+        <div class="saas-card p-4">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Archived</div>
+            <div class="text-2xl font-extrabold font-mono text-slate-600 mt-1">{{ summary.archived }}</div>
+        </div>
+    </div>
+
+    <!-- Search & Filter Bar -->
+    <form method="get" class="saas-card p-4 grid sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+        <div class="lg:col-span-1">
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Search</label>
+            <input type="text" name="q" value="{{ filters.q }}" placeholder="Title or code..." class="platform-input">
+        </div>
+        <div>
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Exam Track</label>
+            <select name="exam_type" class="platform-input">
+                <option value="">All Tracks</option>
+                <option value="JEE_MAIN" {% if filters.exam_type == 'JEE_MAIN' %}selected{% endif %}>JEE Main</option>
+                <option value="JEE_ADVANCED" {% if filters.exam_type == 'JEE_ADVANCED' %}selected{% endif %}>JEE Advanced</option>
+                <option value="NEET" {% if filters.exam_type == 'NEET' %}selected{% endif %}>NEET UG</option>
+            </select>
+        </div>
+        <div>
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Category</label>
+            <select name="test_category" class="platform-input">
+                <option value="">All Formats</option>
+                <option value="FULL_LENGTH" {% if filters.test_category == 'FULL_LENGTH' %}selected{% endif %}>Full-Length</option>
+                <option value="SUBJECT_WISE" {% if filters.test_category == 'SUBJECT_WISE' %}selected{% endif %}>Subject-Wise</option>
+                <option value="CHAPTER_WISE" {% if filters.test_category == 'CHAPTER_WISE' %}selected{% endif %}>Chapter-Wise</option>
+            </select>
+        </div>
+        <div>
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Status</label>
+            <select name="status" class="platform-input">
+                <option value="">All Statuses</option>
+                <option value="PUBLISHED" {% if filters.status == 'PUBLISHED' %}selected{% endif %}>Published</option>
+                <option value="DRAFT" {% if filters.status == 'DRAFT' %}selected{% endif %}>Draft</option>
+                <option value="ARCHIVED" {% if filters.status == 'ARCHIVED' %}selected{% endif %}>Archived</option>
+            </select>
+        </div>
+        <div class="flex gap-2">
+            <button type="submit" class="flex-1 btn-primary py-2 px-3 text-xs">Filter</button>
+            <a href="{% url 'administrators:exam_list' %}" class="btn-secondary py-2 px-3 text-xs">Reset</a>
+        </div>
+    </form>
+
     <div class="saas-card overflow-hidden">
         <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
             <div>
@@ -96,5 +155,6 @@
             </table>
         </div>
     </div>
+    {% include 'includes/pagination.html' %}
 </div>
 {% endblock %}

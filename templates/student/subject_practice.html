@@ -1,0 +1,147 @@
+{% extends 'layouts/portal_shell.html' %}
+{% block title %}Subject Practice | Aarambh CBT{% endblock %}
+{% block page_heading %}Subject-Wise Practice Tests{% endblock %}
+
+{% block header_actions %}
+    <a href="{% url 'students:chapter_practice' %}" class="btn-secondary px-3.5 py-2 text-xs">
+        Chapter Practice
+    </a>
+    <a href="{% url 'students:dashboard' %}" class="btn-secondary px-3.5 py-2 text-xs">
+        &larr; Dashboard
+    </a>
+{% endblock %}
+
+{% block portal_content %}
+<div class="space-y-6 animate-fade-up">
+    <!-- Banner + Compact Filters Toggle + Live 3-Day Refresh Timer -->
+    <div class="saas-card p-5 border-l-4 border-l-blue-600 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <h2 class="font-display text-lg font-bold text-navy-900">Subject-Wise Mock Tests</h2>
+                    <span class="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                        Updates Every 3 Days
+                    </span>
+                </div>
+                <p class="text-xs text-slate-600 mt-0.5">
+                    Pick a subject below to launch timed subject-wise practice across Physics, Chemistry, Mathematics, Botany &amp; Zoology &bull; Showing {{ tests|length }} test{{ tests|length|pluralize }}.
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2.5">
+                <button type="button" id="btn-toggle-subject-filters" aria-expanded="false"
+                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-navy-900 text-xs font-semibold transition-colors">
+                    <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/></svg>
+                    <span>Filters</span>
+                    {% if active_filters.exam_type or active_filters.subject %}
+                        <span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
+                    {% endif %}
+                </button>
+                {% if active_filters.exam_type or active_filters.subject %}
+                    <a href="{% url 'students:subject_practice' %}" class="text-xs font-semibold text-blue-600 hover:underline">Clear</a>
+                {% endif %}
+                <div class="flex items-center gap-2 bg-blue-50/70 border border-blue-200 rounded-lg px-3.5 py-2 text-xs">
+                    <span class="text-blue-900 font-medium">Next 3-Day Refresh:</span>
+                    <span class="font-mono font-bold text-navy-900 tabular-nums" data-periodic-timer="{{ periodic_ctx.subject_refresh_iso }}">--d --:--:--</span>
+                </div>
+            </div>
+        </div>
+
+        <form id="subject-filter-drawer" method="get" class="hidden pt-3 border-t border-slate-100 grid sm:grid-cols-3 gap-3 items-end">
+            <div>
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Subject</label>
+                <select name="subject" class="platform-input">
+                    <option value="">All Subjects ({{ total_subject_tests }})</option>
+                    {% for sub in subjects %}
+                        <option value="{{ sub.slug }}" {% if active_filters.subject == sub.slug %}selected{% endif %}>{{ sub.name }} ({{ sub.practice_count }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Exam Track</label>
+                <select name="exam_type" class="platform-input">
+                    <option value="">All Tracks (JEE Main, Advanced &amp; NEET)</option>
+                    <option value="JEE_MAIN" {% if active_filters.exam_type == 'JEE_MAIN' %}selected{% endif %}>JEE Main</option>
+                    <option value="JEE_ADVANCED" {% if active_filters.exam_type == 'JEE_ADVANCED' %}selected{% endif %}>JEE Advanced</option>
+                    <option value="NEET" {% if active_filters.exam_type == 'NEET' %}selected{% endif %}>NEET UG</option>
+                </select>
+            </div>
+            <div class="flex gap-2">
+                <button type="submit" class="flex-1 btn-primary py-2 px-4 text-xs">Apply Filter</button>
+                <a href="{% url 'students:subject_practice' %}" class="btn-secondary py-2 px-3 text-xs">Reset</a>
+            </div>
+        </form>
+    </div>
+
+    <!-- Subject Selector Cards -->
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <a href="{% url 'students:subject_practice' %}{% if active_filters.exam_type %}?exam_type={{ active_filters.exam_type }}{% endif %}"
+           class="saas-card card-hover p-4 text-left {% if not active_filters.subject %}border-navy-900 ring-1 ring-navy-900 bg-blue-50/30{% endif %}">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">All</div>
+            <div class="font-display font-bold text-sm text-navy-900 mt-1">All Subjects</div>
+            <div class="text-xs font-mono text-blue-600 mt-1">{{ total_subject_tests }} test{{ total_subject_tests|pluralize }}</div>
+        </a>
+        {% for sub in subjects %}
+            <a href="?subject={{ sub.slug }}{% if active_filters.exam_type %}&exam_type={{ active_filters.exam_type }}{% endif %}"
+               class="saas-card card-hover p-4 text-left {% if active_filters.subject == sub.slug %}border-navy-900 ring-1 ring-navy-900 bg-blue-50/30{% endif %}">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">{{ sub.code }}</div>
+                <div class="font-display font-bold text-sm text-navy-900 mt-1 truncate">{{ sub.name }}</div>
+                <div class="text-xs font-mono text-blue-600 mt-1">{{ sub.practice_count }} test{{ sub.practice_count|pluralize }}</div>
+            </a>
+        {% endfor %}
+    </div>
+
+    <script>
+    (function () {
+        const btn = document.getElementById('btn-toggle-subject-filters');
+        const drawer = document.getElementById('subject-filter-drawer');
+        btn?.addEventListener('click', () => {
+            if (!drawer) return;
+            const hidden = drawer.classList.toggle('hidden');
+            btn.setAttribute('aria-expanded', hidden ? 'false' : 'true');
+        });
+    })();
+    </script>
+
+    {% if tests %}
+        <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {% for exam in tests %}
+                {% include 'includes/student_exam_card.html' with exam=exam refresh_iso=periodic_ctx.subject_refresh_iso cadence_label='3-day refresh in' cadence_theme='indigo' %}
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="saas-card p-10 text-center space-y-2">
+            <h3 class="font-display font-bold text-base text-navy-900">No Subject-Wise Tests Match This Filter</h3>
+            <p class="text-xs text-slate-500">Note: NEET UG covers Physics, Chemistry, Botany &amp; Zoology; JEE covers Physics, Chemistry &amp; Mathematics.</p>
+            <a href="{% url 'students:subject_practice' %}" class="btn-primary mt-2 px-4 py-2 text-xs">Show All Subject Tests</a>
+        </div>
+    {% endif %}
+</div>
+
+<script>
+(function () {
+    const timers = document.querySelectorAll('[data-periodic-timer]');
+    function pad(n) { return String(Math.max(0, n)).padStart(2, '0'); }
+    function formatRemaining(ms) {
+        if (ms <= 0) return 'Refreshing soon';
+        const totalSec = Math.floor(ms / 1000);
+        const days = Math.floor(totalSec / 86400);
+        const hrs = Math.floor((totalSec % 86400) / 3600);
+        const mins = Math.floor((totalSec % 3600) / 60);
+        const secs = totalSec % 60;
+        const hms = `${pad(hrs)}:${pad(mins)}:${pad(secs)}`;
+        return days > 0 ? `${days}d ${hms}` : hms;
+    }
+    function tick() {
+        const now = Date.now();
+        timers.forEach((el) => {
+            const iso = el.getAttribute('data-periodic-timer');
+            if (!iso) return;
+            const target = Date.parse(iso);
+            if (!Number.isNaN(target)) el.textContent = formatRemaining(target - now);
+        });
+    }
+    tick();
+    setInterval(tick, 1000);
+})();
+</script>
+{% endblock %}

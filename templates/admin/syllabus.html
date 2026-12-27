@@ -1,69 +1,575 @@
 {% extends 'layouts/portal_shell.html' %}
-{% block title %}Syllabus Management | Admin Console{% endblock %}
-{% block page_heading %}Subjects, Chapters &amp; Topics{% endblock %}
+{% block title %}Subjects &amp; Chapters | Admin Console{% endblock %}
+{% block page_heading %}Subjects, Chapters &amp; Syllabus Governance{% endblock %}
 
 {% block header_actions %}
+    <button type="button" id="btn-toggle-syllabus-create"
+            class="btn-primary px-3.5 py-2 text-xs">
+        + Add Syllabus Item
+    </button>
     <a href="{% url 'administrators:question_bank' %}" class="btn-secondary px-3.5 py-2 text-xs">Question Bank</a>
 {% endblock %}
 
 {% block portal_content %}
 <div class="space-y-6 animate-fade-up">
-    <div class="grid md:grid-cols-3 gap-6">
-        <form method="post" class="saas-card p-5 space-y-3">
-            {% csrf_token %}
-            <input type="hidden" name="form_action" value="create_subject">
-            <h2 class="font-display text-sm font-bold text-navy-900">Add Subject</h2>
-            {{ subject_form.as_p }}
-            <button type="submit" class="btn-primary w-full py-2 text-xs">Save Subject</button>
-        </form>
+    <!-- Syllabus Summary KPI Strip -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="saas-card card-hover p-5 flex items-start justify-between gap-3">
+            <div>
+                <div class="text-xs font-medium text-slate-500">Total Subjects</div>
+                <div class="text-2xl font-extrabold font-mono text-navy-900 mt-1">{{ stats.total_subjects }}</div>
+                <div class="text-[11px] text-emerald-700 font-semibold mt-1">{{ stats.active_subjects }} active tracks</div>
+            </div>
+            <span class="w-9 h-9 rounded-lg bg-slate-100 text-navy-900 flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+            </span>
+        </div>
 
-        <form method="post" class="saas-card p-5 space-y-3">
-            {% csrf_token %}
-            <input type="hidden" name="form_action" value="create_chapter">
-            <h2 class="font-display text-sm font-bold text-navy-900">Add Chapter</h2>
-            {{ chapter_form.as_p }}
-            <button type="submit" class="btn-primary w-full py-2 text-xs">Save Chapter</button>
-        </form>
+        <div class="saas-card card-hover p-5 flex items-start justify-between gap-3">
+            <div>
+                <div class="text-xs font-medium text-slate-500">Syllabus Chapters</div>
+                <div class="text-2xl font-extrabold font-mono text-navy-900 mt-1">{{ stats.total_chapters }}</div>
+                <div class="text-[11px] text-slate-500 mt-1">{{ stats.active_chapters }} active in tests</div>
+            </div>
+            <span class="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
+            </span>
+        </div>
 
-        <form method="post" class="saas-card p-5 space-y-3">
-            {% csrf_token %}
-            <input type="hidden" name="form_action" value="create_topic">
-            <h2 class="font-display text-sm font-bold text-navy-900">Add Topic</h2>
-            {{ topic_form.as_p }}
-            <button type="submit" class="btn-primary w-full py-2 text-xs">Save Topic</button>
-        </form>
+        <div class="saas-card card-hover p-5 flex items-start justify-between gap-3">
+            <div>
+                <div class="text-xs font-medium text-slate-500">Granular Topics</div>
+                <div class="text-2xl font-extrabold font-mono text-navy-900 mt-1">{{ stats.total_topics }}</div>
+                <div class="text-[11px] text-slate-500 mt-1">Targeted AI tags</div>
+            </div>
+            <span class="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"/></svg>
+            </span>
+        </div>
+
+        <div class="saas-card card-hover p-5 flex items-start justify-between gap-3">
+            <div>
+                <div class="text-xs font-medium text-slate-500">Approved Questions</div>
+                <div class="text-2xl font-extrabold font-mono text-navy-900 mt-1">{{ stats.approved_questions }}</div>
+                <div class="text-[11px] text-slate-500 mt-1">Linked to syllabus</div>
+            </div>
+            <span class="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            </span>
+        </div>
     </div>
 
-    <div class="grid md:grid-cols-3 gap-6">
+    <!-- Collapsible Authoring Studio (Add Chapter / Topic / Subject) -->
+    <section id="syllabus-create-drawer" class="saas-card overflow-hidden border-blue-200 {% if not active_form_panel %}hidden{% endif %}">
+        <div class="px-5 py-3.5 bg-[#F8FAFC] border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-1.5">
+                <button type="button" data-create-tab="chapter"
+                        class="syllabus-create-tab px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors {% if active_form_panel == 'chapter' or not active_form_panel %}bg-navy-900 text-white{% else %}bg-white border border-slate-200 text-slate-700{% endif %}">
+                    + Add Chapter
+                </button>
+                <button type="button" data-create-tab="topic"
+                        class="syllabus-create-tab px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors {% if active_form_panel == 'topic' %}bg-navy-900 text-white{% else %}bg-white border border-slate-200 text-slate-700{% endif %}">
+                    + Add Topic
+                </button>
+                <button type="button" data-create-tab="subject"
+                        class="syllabus-create-tab px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors {% if active_form_panel == 'subject' %}bg-navy-900 text-white{% else %}bg-white border border-slate-200 text-slate-700{% endif %}">
+                    + Add Subject
+                </button>
+            </div>
+            <button type="button" id="btn-close-syllabus-create" class="text-xs font-semibold text-slate-500 hover:text-navy-900">
+                Close &times;
+            </button>
+        </div>
+
+        <div class="p-5 sm:p-6">
+            <!-- Chapter Form -->
+            <form id="panel-create-chapter" method="post" class="syllabus-create-panel space-y-4 {% if active_form_panel == 'topic' or active_form_panel == 'subject' %}hidden{% endif %}">
+                {% csrf_token %}
+                <input type="hidden" name="form_action" value="create_chapter">
+                {% if chapter_form.errors %}
+                    <div class="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">{{ chapter_form.errors }}</div>
+                {% endif %}
+                <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Subject</label>
+                        {{ chapter_form.subject }}
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Chapter Name</label>
+                        {{ chapter_form.name }}
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Code (Optional)</label>
+                        {{ chapter_form.code }}
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Exam Relevance</label>
+                        {{ chapter_form.exam_relevance }}
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Class Level</label>
+                        {{ chapter_form.class_level }}
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Display Order</label>
+                        {{ chapter_form.display_order }}
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+                    <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
+                        {{ chapter_form.is_active }}
+                        <span>Active in examinations &amp; AI generator</span>
+                    </label>
+                    <button type="submit" class="btn-primary px-5 py-2 text-xs">Save Chapter</button>
+                </div>
+            </form>
+
+            <!-- Topic Form -->
+            <form id="panel-create-topic" method="post" class="syllabus-create-panel space-y-4 {% if active_form_panel != 'topic' %}hidden{% endif %}">
+                {% csrf_token %}
+                <input type="hidden" name="form_action" value="create_topic">
+                {% if topic_form.errors %}
+                    <div class="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">{{ topic_form.errors }}</div>
+                {% endif %}
+                <div class="grid sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Chapter</label>
+                        {{ topic_form.chapter }}
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Topic Name</label>
+                        {{ topic_form.name }}
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+                    <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
+                        {{ topic_form.is_active }}
+                        <span>Active topic</span>
+                    </label>
+                    <button type="submit" class="btn-primary px-5 py-2 text-xs">Save Topic</button>
+                </div>
+            </form>
+
+            <!-- Subject Form -->
+            <form id="panel-create-subject" method="post" class="syllabus-create-panel space-y-4 {% if active_form_panel != 'subject' %}hidden{% endif %}">
+                {% csrf_token %}
+                <input type="hidden" name="form_action" value="create_subject">
+                {% if subject_form.errors %}
+                    <div class="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">{{ subject_form.errors }}</div>
+                {% endif %}
+                <div class="grid sm:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Subject Name</label>
+                        {{ subject_form.name }}
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Code (e.g. PHY)</label>
+                        {{ subject_form.code }}
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Display Order</label>
+                        {{ subject_form.display_order }}
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Description (Optional)</label>
+                    {{ subject_form.description }}
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+                    <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
+                        {{ subject_form.is_active }}
+                        <span>Active subject</span>
+                    </label>
+                    <button type="submit" class="btn-primary px-5 py-2 text-xs">Save Subject</button>
+                </div>
+            </form>
+        </div>
+    </section>
+
+    <!-- Subject Selector & Live Search Toolbar -->
+    <div class="saas-card p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+            <button type="button" data-subject-tab="ALL"
+                    class="subject-tab-btn px-3 py-1.5 rounded-lg border font-semibold bg-navy-900 text-white border-navy-900 transition-colors">
+                All Subjects ({{ stats.total_subjects }})
+            </button>
+            {% for sub in subjects %}
+                <button type="button" data-subject-tab="{{ sub.id }}"
+                        class="subject-tab-btn px-3 py-1.5 rounded-lg border font-semibold bg-[#F7F9FC] border-slate-200 text-navy-900 hover:border-blue-400 transition-colors">
+                    {{ sub.name }} <span class="font-mono text-[11px] opacity-75">({{ sub.chapter_total }})</span>
+                </button>
+            {% endfor %}
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+            <select id="syllabus-track-filter" class="platform-input !w-auto text-xs">
+                <option value="">All Exam Tracks</option>
+                {% for code, label in exam_relevance_choices %}
+                    <option value="{{ code }}">{{ label }}</option>
+                {% endfor %}
+            </select>
+            <div class="relative flex-1 sm:w-64">
+                <svg class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35"/></svg>
+                <input type="search" id="syllabus-search" placeholder="Search chapter or topic..." class="platform-input !pl-8 text-xs">
+            </div>
+        </div>
+    </div>
+
+    <!-- Subject Hierarchy Cards & Structured Chapter Tables -->
+    <div class="space-y-6">
         {% for sub in subjects %}
-            <div class="saas-card p-5 space-y-3">
-                <div class="flex items-center justify-between border-b border-slate-200 pb-2.5">
-                    <h3 class="font-display font-bold text-navy-900 text-sm">{{ sub.name }} ({{ sub.code }})</h3>
-                    <span class="text-xs font-mono text-slate-500">{{ sub.chapters.count }} Chapters</span>
-                </div>
-                <div class="space-y-2 max-h-80 overflow-y-auto pr-1">
-                    {% for ch in sub.chapters.all %}
-                        <div class="p-2.5 rounded-lg bg-[#F8FAFC] border border-slate-200">
-                            <div class="text-xs font-semibold text-navy-900">{{ ch.name }}</div>
-                            <div class="text-[11px] text-slate-500 mt-0.5">
-                                Class {{ ch.class_level }} &bull; {{ ch.get_exam_relevance_display }}
+            <section class="subject-directory-card saas-card overflow-hidden" data-subject-card="{{ sub.id }}">
+                <div class="px-5 py-4 bg-[#F8FAFC] border-b border-slate-200 flex flex-wrap items-center justify-between gap-4">
+                    <div class="flex items-start sm:items-center gap-3 min-w-0">
+                        <span class="px-2.5 py-1.5 rounded-lg bg-navy-900 text-white font-mono text-xs font-bold tracking-wider shrink-0">
+                            {{ sub.code }}
+                        </span>
+                        <div class="min-w-0">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <h2 class="font-display text-base font-bold text-navy-900">{{ sub.name }}</h2>
+                                {% if sub.is_active %}
+                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">Active</span>
+                                {% else %}
+                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-600 border border-slate-200">Paused</span>
+                                {% endif %}
                             </div>
-                            {% if ch.topics.all %}
-                                <div class="flex flex-wrap gap-1 mt-1.5">
-                                    {% for tp in ch.topics.all %}
-                                        <span class="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] text-slate-600">{{ tp.name }}</span>
-                                    {% endfor %}
-                                </div>
-                            {% endif %}
+                            <p class="text-xs text-slate-500 mt-0.5 truncate">
+                                {{ sub.chapter_total }} chapter{{ sub.chapter_total|pluralize }} &bull;
+                                <span class="font-mono font-semibold text-navy-900">{{ sub.approved_question_total }}</span> approved question{{ sub.approved_question_total|pluralize }}
+                                {% if sub.description %} &bull; {{ sub.description|truncatechars:80 }}{% endif %}
+                            </p>
                         </div>
-                    {% endfor %}
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2 shrink-0">
+                        <button type="button" data-quick-add-chapter="{{ sub.id }}"
+                                class="btn-secondary px-3 py-1.5 text-xs">
+                            + Add Chapter
+                        </button>
+                        <a href="{% url 'administrators:question_bank' %}?subject={{ sub.id }}"
+                           class="btn-secondary px-3 py-1.5 text-xs">
+                            Questions ({{ sub.question_total }})
+                        </a>
+                        <form method="post" class="inline">
+                            {% csrf_token %}
+                            <input type="hidden" name="form_action" value="toggle_subject">
+                            <input type="hidden" name="subject_id" value="{{ sub.id }}">
+                            <button type="submit" class="px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors
+                                {% if sub.is_active %}border-slate-200 bg-white text-slate-600 hover:text-amber-700 hover:border-amber-300
+                                {% else %}border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100{% endif %}">
+                                {% if sub.is_active %}Pause{% else %}Activate{% endif %}
+                            </button>
+                        </form>
+                    </div>
                 </div>
+
+                {% if sub.chapters.all %}
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-xs text-left table-pro">
+                            <thead>
+                                <tr>
+                                    <th class="px-4 py-2.5 w-12">#</th>
+                                    <th class="px-4 py-2.5">Chapter &amp; Topics</th>
+                                    <th class="px-3 py-2.5 whitespace-nowrap">Class</th>
+                                    <th class="px-3 py-2.5 whitespace-nowrap">Exam Track</th>
+                                    <th class="px-3 py-2.5 text-center whitespace-nowrap">Questions</th>
+                                    <th class="px-3 py-2.5 whitespace-nowrap">Status</th>
+                                    <th class="px-4 py-2.5 text-right whitespace-nowrap">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-200">
+                                {% for ch in sub.chapters.all %}
+                                    <tr class="chapter-row"
+                                        data-chapter-track="{{ ch.exam_relevance }}"
+                                        data-chapter-search="{{ ch.name|lower }} {{ ch.code|lower }} {% for tp in ch.topics.all %}{{ tp.name|lower }} {% endfor %}">
+                                        <td class="px-4 py-3 font-mono text-slate-400 font-semibold">{{ ch.display_order }}</td>
+                                        <td class="px-4 py-3 min-w-[240px]">
+                                            <div class="flex flex-wrap items-center gap-2">
+                                                <span class="font-semibold text-navy-900 text-sm">{{ ch.name }}</span>
+                                                {% if ch.code %}
+                                                    <span class="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-[10px] text-slate-500">{{ ch.code }}</span>
+                                                {% endif %}
+                                            </div>
+                                            {% if ch.topics.all %}
+                                                <div class="flex flex-wrap gap-1.5 mt-1.5">
+                                                    {% for tp in ch.topics.all %}
+                                                        <span class="px-2 py-0.5 rounded-md bg-[#F7F9FC] border border-slate-200 text-[11px] text-slate-600">
+                                                            {{ tp.name }}
+                                                        </span>
+                                                    {% endfor %}
+                                                </div>
+                                            {% endif %}
+                                        </td>
+                                        <td class="px-3 py-3 text-slate-600 whitespace-nowrap">
+                                            <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-medium">
+                                                {{ ch.get_class_level_display }}
+                                            </span>
+                                        </td>
+                                        <td class="px-3 py-3 whitespace-nowrap">
+                                            <span class="px-2 py-0.5 rounded-md font-semibold
+                                                {% if ch.exam_relevance == 'NEET' %}bg-emerald-50 text-emerald-700 border border-emerald-200
+                                                {% elif ch.exam_relevance == 'JEE_ADVANCED' %}bg-indigo-50 text-indigo-700 border border-indigo-200
+                                                {% elif ch.exam_relevance == 'ALL' %}bg-slate-100 text-navy-900 border border-slate-200
+                                                {% else %}bg-blue-50 text-blue-700 border border-blue-200{% endif %}">
+                                                {{ ch.get_exam_relevance_display }}
+                                            </span>
+                                        </td>
+                                        <td class="px-3 py-3 text-center font-mono whitespace-nowrap">
+                                            <a href="{% url 'administrators:question_bank' %}?subject={{ sub.id }}&q={{ ch.name|urlencode }}"
+                                               class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-navy-900 font-semibold hover:border-blue-400">
+                                                {{ ch.approved_q_count }}<span class="text-slate-400 font-normal">/{{ ch.total_q_count }}</span>
+                                            </a>
+                                        </td>
+                                        <td class="px-3 py-3 whitespace-nowrap">
+                                            {% if ch.is_active %}
+                                                <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Active</span>
+                                            {% else %}
+                                                <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">Paused</span>
+                                            {% endif %}
+                                        </td>
+                                        <td class="px-4 py-3 text-right space-x-2 whitespace-nowrap">
+                                            <button type="button" data-quick-add-topic="{{ ch.id }}"
+                                                    class="text-xs font-medium text-slate-600 hover:text-navy-900">
+                                                + Topic
+                                            </button>
+                                            <button type="button"
+                                                    data-edit-chapter
+                                                    data-ch-id="{{ ch.id }}"
+                                                    data-ch-subject="{{ sub.id }}"
+                                                    data-ch-name="{{ ch.name }}"
+                                                    data-ch-code="{{ ch.code }}"
+                                                    data-ch-relevance="{{ ch.exam_relevance }}"
+                                                    data-ch-class="{{ ch.class_level }}"
+                                                    data-ch-order="{{ ch.display_order }}"
+                                                    data-ch-active="{{ ch.is_active|yesno:'1,0' }}"
+                                                    class="text-xs font-semibold text-blue-600 hover:underline">
+                                                Edit
+                                            </button>
+                                            <form method="post" class="inline">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="form_action" value="toggle_chapter">
+                                                <input type="hidden" name="chapter_id" value="{{ ch.id }}">
+                                                <button type="submit" class="text-xs font-medium text-slate-500 hover:text-amber-700">
+                                                    {% if ch.is_active %}Pause{% else %}Activate{% endif %}
+                                                </button>
+                                            </form>
+                                            {% if not ch.total_q_count %}
+                                                <form method="post" class="inline" onsubmit="return confirm('Delete unused chapter {{ ch.name|escapejs }}?');">
+                                                    {% csrf_token %}
+                                                    <input type="hidden" name="form_action" value="delete_chapter">
+                                                    <input type="hidden" name="chapter_id" value="{{ ch.id }}">
+                                                    <button type="submit" class="text-xs font-semibold text-red-600 hover:underline">Delete</button>
+                                                </form>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="p-8 text-center text-xs text-slate-500">
+                        No chapters added under {{ sub.name }} yet.
+                        <button type="button" data-quick-add-chapter="{{ sub.id }}" class="text-blue-600 font-semibold hover:underline ml-1">+ Add First Chapter</button>
+                    </div>
+                {% endif %}
+            </section>
+        {% empty %}
+            <div class="saas-card p-10 text-center text-sm text-slate-500">
+                No subjects configured yet. Click <strong>+ Add Syllabus Item</strong> above to create Physics, Chemistry, Mathematics, Botany, or Zoology.
             </div>
         {% endfor %}
     </div>
 </div>
+
+<!-- Edit Chapter Modal -->
+<div id="edit-chapter-modal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-[2px] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="edit-ch-title">
+    <div class="w-full max-w-lg saas-card p-6 space-y-4 shadow-2xl animate-scale-in">
+        <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+            <h3 id="edit-ch-title" class="font-display text-base font-bold text-navy-900">Edit Syllabus Chapter</h3>
+            <button type="button" id="btn-close-edit-ch" class="p-1 rounded-lg border border-slate-200 text-slate-500 hover:text-navy-900">&times;</button>
+        </div>
+        <form method="post" class="space-y-4">
+            {% csrf_token %}
+            <input type="hidden" name="form_action" value="edit_chapter">
+            <input type="hidden" id="edit-ch-id" name="chapter_id" value="">
+            <input type="hidden" id="edit-ch-subject" name="subject" value="">
+            <div class="grid sm:grid-cols-3 gap-3">
+                <div class="sm:col-span-2">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Chapter Name</label>
+                    <input type="text" id="edit-ch-name" name="name" required class="platform-input">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Code</label>
+                    <input type="text" id="edit-ch-code" name="code" class="platform-input">
+                </div>
+            </div>
+            <div class="grid sm:grid-cols-3 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Exam Track</label>
+                    <select id="edit-ch-relevance" name="exam_relevance" class="platform-input">
+                        {% for code, label in exam_relevance_choices %}
+                            <option value="{{ code }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Class Level</label>
+                    <select id="edit-ch-class" name="class_level" class="platform-input">
+                        {% for code, label in class_level_choices %}
+                            <option value="{{ code }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Display Order</label>
+                    <input type="number" id="edit-ch-order" name="display_order" min="0" required class="platform-input">
+                </div>
+            </div>
+            <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
+                <input type="checkbox" id="edit-ch-active" name="is_active" value="on" class="h-4 w-4 rounded border-slate-300 text-navy-900">
+                <span>Active chapter</span>
+            </label>
+            <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" id="btn-cancel-edit-ch" class="btn-secondary px-4 py-2 text-xs">Cancel</button>
+                <button type="submit" class="btn-primary px-5 py-2 text-xs">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <script>
-    document.querySelectorAll('form input:not([type="checkbox"]):not([type="hidden"]), form select, form textarea').forEach(el => el.classList.add('platform-input'));
-    document.querySelectorAll('form p').forEach(p => p.classList.add('text-xs', 'space-y-1', 'text-slate-700'));
+(function () {
+    document.querySelectorAll('#syllabus-create-drawer input:not([type="checkbox"]):not([type="hidden"]), #syllabus-create-drawer select, #syllabus-create-drawer textarea')
+        .forEach(el => el.classList.add('platform-input'));
+
+    const drawer = document.getElementById('syllabus-create-drawer');
+    const toggleDrawerBtn = document.getElementById('btn-toggle-syllabus-create');
+    const closeDrawerBtn = document.getElementById('btn-close-syllabus-create');
+    const createTabs = document.querySelectorAll('.syllabus-create-tab');
+    const createPanels = document.querySelectorAll('.syllabus-create-panel');
+
+    function openCreateTab(tabName) {
+        drawer?.classList.remove('hidden');
+        createTabs.forEach((t) => {
+            const active = t.getAttribute('data-create-tab') === tabName;
+            t.classList.toggle('bg-navy-900', active);
+            t.classList.toggle('text-white', active);
+            t.classList.toggle('bg-white', !active);
+            t.classList.toggle('border', !active);
+            t.classList.toggle('border-slate-200', !active);
+            t.classList.toggle('text-slate-700', !active);
+        });
+        createPanels.forEach((p) => {
+            p.classList.toggle('hidden', p.id !== `panel-create-${tabName}`);
+        });
+    }
+
+    toggleDrawerBtn?.addEventListener('click', () => {
+        if (drawer?.classList.contains('hidden')) {
+            openCreateTab('chapter');
+        } else {
+            drawer?.classList.add('hidden');
+        }
+    });
+    closeDrawerBtn?.addEventListener('click', () => drawer?.classList.add('hidden'));
+    createTabs.forEach((t) => t.addEventListener('click', () => openCreateTab(t.getAttribute('data-create-tab'))));
+
+    document.querySelectorAll('[data-quick-add-chapter]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            openCreateTab('chapter');
+            const subSel = document.querySelector('#panel-create-chapter select[name="subject"]');
+            if (subSel) subSel.value = btn.getAttribute('data-quick-add-chapter');
+            drawer?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+    });
+
+    document.querySelectorAll('[data-quick-add-topic]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            openCreateTab('topic');
+            const chSel = document.querySelector('#panel-create-topic select[name="chapter"]');
+            if (chSel) chSel.value = btn.getAttribute('data-quick-add-topic');
+            drawer?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+    });
+
+    // Subject tab filtering + instant chapter/topic search
+    const subjectTabs = document.querySelectorAll('.subject-tab-btn');
+    const subjectCards = document.querySelectorAll('.subject-directory-card');
+    const searchInput = document.getElementById('syllabus-search');
+    const trackFilter = document.getElementById('syllabus-track-filter');
+    let activeSubjectTab = 'ALL';
+
+    function applyDirectoryFilter() {
+        const q = (searchInput?.value || '').trim().toLowerCase();
+        const track = trackFilter?.value || '';
+
+        subjectCards.forEach((card) => {
+            const subMatch = activeSubjectTab === 'ALL' || card.getAttribute('data-subject-card') === activeSubjectTab;
+            if (!subMatch) {
+                card.classList.add('hidden');
+                return;
+            }
+            const rows = card.querySelectorAll('.chapter-row');
+            let visibleRows = 0;
+            rows.forEach((row) => {
+                const hay = row.getAttribute('data-chapter-search') || '';
+                const rowTrack = row.getAttribute('data-chapter-track') || '';
+                const matchQ = !q || hay.includes(q);
+                const matchTrack = !track || rowTrack === track;
+                const show = matchQ && matchTrack;
+                row.classList.toggle('hidden', !show);
+                if (show) visibleRows++;
+            });
+            card.classList.toggle('hidden', (q || track) && rows.length > 0 && visibleRows === 0);
+        });
+    }
+
+    subjectTabs.forEach((btn) => {
+        btn.addEventListener('click', () => {
+            activeSubjectTab = btn.getAttribute('data-subject-tab') || 'ALL';
+            subjectTabs.forEach((b) => {
+                const active = b === btn;
+                b.classList.toggle('bg-navy-900', active);
+                b.classList.toggle('text-white', active);
+                b.classList.toggle('border-navy-900', active);
+                b.classList.toggle('bg-[#F7F9FC]', !active);
+                b.classList.toggle('text-navy-900', !active);
+                b.classList.toggle('border-slate-200', !active);
+            });
+            applyDirectoryFilter();
+        });
+    });
+
+    searchInput?.addEventListener('input', applyDirectoryFilter);
+    trackFilter?.addEventListener('change', applyDirectoryFilter);
+
+    // Edit Chapter Modal
+    const modal = document.getElementById('edit-chapter-modal');
+    const closeModal = () => modal?.classList.add('hidden');
+
+    document.querySelectorAll('[data-edit-chapter]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            document.getElementById('edit-ch-id').value = btn.getAttribute('data-ch-id') || '';
+            document.getElementById('edit-ch-subject').value = btn.getAttribute('data-ch-subject') || '';
+            document.getElementById('edit-ch-name').value = btn.getAttribute('data-ch-name') || '';
+            document.getElementById('edit-ch-code').value = btn.getAttribute('data-ch-code') || '';
+            document.getElementById('edit-ch-relevance').value = btn.getAttribute('data-ch-relevance') || 'BOTH';
+            document.getElementById('edit-ch-class').value = btn.getAttribute('data-ch-class') || '11';
+            document.getElementById('edit-ch-order').value = btn.getAttribute('data-ch-order') || '1';
+            document.getElementById('edit-ch-active').checked = btn.getAttribute('data-ch-active') === '1';
+            modal?.classList.remove('hidden');
+        });
+    });
+
+    document.getElementById('btn-close-edit-ch')?.addEventListener('click', closeModal);
+    document.getElementById('btn-cancel-edit-ch')?.addEventListener('click', closeModal);
+    modal?.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal();
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeModal();
+    });
+})();
 </script>
 {% endblock %}

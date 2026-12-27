@@ -2,12 +2,13 @@ import json
 from django.contrib import messages
 from django.contrib.auth.forms import PasswordChangeForm
 from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
 from django.db.models import Count, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
-from accounts.decorators import student_required
+from accounts.decorators import student_api_required, student_required
 from accounts.models import StudentProfile, User
 from accounts.profile_utils import (
     apply_common_user_profile_update,
@@ -19,6 +20,7 @@ from ai_engine.auto_runner import trigger_daily_check_async
 from ai_engine.daily_scheduler import get_periodic_refresh_context
 from ai_engine.providers import explain_mistake_with_ai
 from examinations.models import Examination, ExaminationAttempt
+from examinations.services import finalize_attempt
 from questions.models import Chapter, Question, Subject
 from scoring.engine import (
     compute_exam_rankings,
@@ -29,7 +31,8 @@ from scoring.engine import (
     process_due_auto_releases,
 )
 from scoring.models import ExaminationResult, QuestionEvaluation
-from .models import BookmarkedQuestion
+from .models import BookmarkedQuestion, StudentNotification
+from .notifications import mark_result_notification_read
 
 
 def _released_results_for_student(user):
@@ -37,9 +40,29 @@ def _released_results_for_student(user):
     return (
         ExaminationResult.objects.filter(student=user)
         .filter(Q(is_released_to_student=True) | Q(examination__results_published_to_students=True))
-        .select_related('examination', 'attempt')
+        .select_related(
+            'examination',
+            'examination__results_published_by',
+            'examination__results_published_by__admin_profile',
+            'examination__created_by',
+            'examination__created_by__admin_profile',
+            'attempt',
+            'released_by',
+            'released_by__admin_profile',
+        )
         .order_by('-released_at', '-evaluated_at')
     )
+
+
+def _auto_finalize_expired_attempts(user) -> None:
+    """Auto-submit any expired in-progress attempts for this student so history & status stay accurate."""
+    expired = ExaminationAttempt.objects.filter(
+        student=user,
+        status=ExaminationAttempt.Status.IN_PROGRESS,
+        expires_at__lte=timezone.now(),
+    ).select_related('examination')
+    for att in expired:
+        finalize_attempt(att, auto_submitted=True)
 
 
 @student_required
@@ -49,6 +72,7 @@ def dashboard_view(request):
     SECURITY CRITICAL: Never queries or exposes unreleased scores, ranks, or answer keys.
     Only results explicitly released by an Administrator are shown.
     """
+    _auto_finalize_expired_attempts(request.user)
     process_due_auto_releases()
     trigger_daily_check_async()
     now = timezone.now()
@@ -156,14 +180,268 @@ def dashboard_view(request):
     return render(request, 'student/dashboard.html', context)
 
 
+def _render_track_or_mock_hub(request, *, mode: str):
+    """Render a dedicated page for JEE Main, JEE Advanced, NEET UG, or Daily/Full-Length Mock Tests."""
+    _auto_finalize_expired_attempts(request.user)
+    process_due_auto_releases()
+    trigger_daily_check_async()
+    now = timezone.now()
+
+    qs = (
+        Examination.objects.filter(status=Examination.Status.PUBLISHED, is_active=True)
+        .select_related('subject', 'chapter', 'chapter__subject')
+        .prefetch_related('sections__subject')
+        .order_by('-created_at')
+    )
+    if mode == 'mock_tests':
+        qs = qs.filter(test_category=Examination.TestCategory.FULL_LENGTH)
+    else:
+        qs = qs.filter(exam_type=mode)
+
+    available_exams = [
+        e for e in qs
+        if (not e.scheduled_start or e.scheduled_start <= now)
+        and (not e.scheduled_end or e.scheduled_end >= now)
+    ]
+
+    in_progress_map = {
+        att.examination_id: att
+        for att in ExaminationAttempt.objects.filter(
+            student=request.user,
+            status=ExaminationAttempt.Status.IN_PROGRESS,
+            expires_at__gt=now,
+        )
+    }
+
+    meta_by_mode = {
+        'JEE_MAIN': {
+            'hub_title': 'JEE Main Mock Examinations',
+            'hub_kicker': 'JEE Main Track',
+            'hub_subtitle': 'Full-length daily mocks, 3-day subject drills, and weekly chapter tests aligned to JEE Main.',
+            'hub_border_class': 'border-l-[#315EFB]',
+            'hub_badge_class': 'bg-blue-50 text-blue-700 border border-blue-200',
+        },
+        'JEE_ADVANCED': {
+            'hub_title': 'JEE Advanced Mock Examinations',
+            'hub_kicker': 'JEE Advanced Track',
+            'hub_subtitle': 'Multi-concept daily tests, subject drills, and weekly chapter tests aligned to JEE Advanced.',
+            'hub_border_class': 'border-l-[#635BFF]',
+            'hub_badge_class': 'bg-indigo-50 text-indigo-700 border border-indigo-200',
+        },
+        'NEET': {
+            'hub_title': 'NEET UG Mock Examinations',
+            'hub_kicker': 'NEET UG Track',
+            'hub_subtitle': 'NCERT-aligned Physics, Chemistry, Botany & Zoology daily mocks, subject tests, and chapter drills.',
+            'hub_border_class': 'border-l-emerald-600',
+            'hub_badge_class': 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+        },
+        'mock_tests': {
+            'hub_title': 'Daily & Full-Length Mock Tests',
+            'hub_kicker': 'Full-Length Suite',
+            'hub_subtitle': 'Timed full-syllabus mock examinations refreshed daily across JEE Main, JEE Advanced & NEET UG.',
+            'hub_border_class': 'border-l-navy-900',
+            'hub_badge_class': 'bg-slate-100 text-navy-900 border border-slate-200',
+        },
+    }
+
+    context = {
+        'mode': mode,
+        'total_tests': len(available_exams),
+        'full_length_tests': [e for e in available_exams if e.test_category == Examination.TestCategory.FULL_LENGTH],
+        'subject_wise_tests': [e for e in available_exams if e.test_category == Examination.TestCategory.SUBJECT_WISE],
+        'chapter_wise_tests': [e for e in available_exams if e.test_category == Examination.TestCategory.CHAPTER_WISE],
+        'jee_main_tests': [e for e in available_exams if e.exam_type == Examination.ExamType.JEE_MAIN],
+        'jee_advanced_tests': [e for e in available_exams if e.exam_type == Examination.ExamType.JEE_ADVANCED],
+        'neet_tests': [e for e in available_exams if e.exam_type == Examination.ExamType.NEET],
+        'in_progress_map': in_progress_map,
+        'periodic_ctx': get_periodic_refresh_context(),
+        **meta_by_mode[mode],
+    }
+    return render(request, 'student/track_hub.html', context)
+
+
+@student_required
+def jee_main_view(request):
+    return _render_track_or_mock_hub(request, mode=Examination.ExamType.JEE_MAIN)
+
+
+@student_required
+def jee_advanced_view(request):
+    return _render_track_or_mock_hub(request, mode=Examination.ExamType.JEE_ADVANCED)
+
+
+@student_required
+def neet_view(request):
+    return _render_track_or_mock_hub(request, mode=Examination.ExamType.NEET)
+
+
+@student_required
+def mock_tests_view(request):
+    return _render_track_or_mock_hub(request, mode='mock_tests')
+
+
+@student_required
+def subject_practice_view(request):
+    """Dedicated Subject-Wise Practice directory & filterable test launcher."""
+    process_due_auto_releases()
+    trigger_daily_check_async()
+    now = timezone.now()
+    exam_type_filter = request.GET.get('exam_type', '').strip()
+    subject_filter = request.GET.get('subject', '').strip()
+
+    qs = (
+        Examination.objects.filter(
+            status=Examination.Status.PUBLISHED,
+            is_active=True,
+            test_category=Examination.TestCategory.SUBJECT_WISE,
+        )
+        .select_related('subject', 'chapter')
+        .prefetch_related('sections__subject')
+        .order_by('-created_at')
+    )
+    all_subject_tests = [
+        e for e in qs
+        if (not e.scheduled_start or e.scheduled_start <= now)
+        and (not e.scheduled_end or e.scheduled_end >= now)
+    ]
+
+    subject_counts: dict[str, int] = {}
+    for ex in all_subject_tests:
+        slugs = set()
+        if ex.subject_id:
+            slugs.add(ex.subject.slug)
+        for sec in ex.sections.all():
+            slugs.add(sec.subject.slug)
+        for slug in slugs:
+            subject_counts[slug] = subject_counts.get(slug, 0) + 1
+
+    filtered_tests = []
+    for ex in all_subject_tests:
+        if exam_type_filter in {
+            Examination.ExamType.JEE_MAIN,
+            Examination.ExamType.JEE_ADVANCED,
+            Examination.ExamType.NEET,
+        } and ex.exam_type != exam_type_filter:
+            continue
+        if subject_filter:
+            ex_slugs = {ex.subject.slug} if ex.subject_id else set()
+            ex_slugs.update(sec.subject.slug for sec in ex.sections.all())
+            if subject_filter not in ex_slugs:
+                continue
+        filtered_tests.append(ex)
+
+    subjects = list(Subject.objects.filter(is_active=True).order_by('display_order'))
+    for sub in subjects:
+        sub.practice_count = subject_counts.get(sub.slug, 0)
+
+    in_progress_map = {
+        att.examination_id: att
+        for att in ExaminationAttempt.objects.filter(
+            student=request.user,
+            status=ExaminationAttempt.Status.IN_PROGRESS,
+            expires_at__gt=now,
+        )
+    }
+
+    return render(request, 'student/subject_practice.html', {
+        'subjects': subjects,
+        'tests': filtered_tests,
+        'total_subject_tests': len(all_subject_tests),
+        'in_progress_map': in_progress_map,
+        'periodic_ctx': get_periodic_refresh_context(),
+        'active_filters': {
+            'exam_type': exam_type_filter,
+            'subject': subject_filter,
+        },
+    })
+
+
+@student_required
+def chapter_practice_view(request):
+    """Dedicated Chapter-Wise Practice directory with subject & chapter search filters."""
+    process_due_auto_releases()
+    trigger_daily_check_async()
+    now = timezone.now()
+    exam_type_filter = request.GET.get('exam_type', '').strip()
+    subject_filter = request.GET.get('subject', '').strip()
+    chapter_filter = request.GET.get('chapter', '').strip()
+    q = request.GET.get('q', '').strip()
+
+    qs = (
+        Examination.objects.filter(
+            status=Examination.Status.PUBLISHED,
+            is_active=True,
+            test_category=Examination.TestCategory.CHAPTER_WISE,
+        )
+        .select_related('subject', 'chapter', 'chapter__subject')
+        .prefetch_related('sections__subject')
+        .order_by('-created_at')
+    )
+    all_chapter_tests = [
+        e for e in qs
+        if (not e.scheduled_start or e.scheduled_start <= now)
+        and (not e.scheduled_end or e.scheduled_end >= now)
+    ]
+
+    filtered_tests = []
+    for ex in all_chapter_tests:
+        if exam_type_filter in {
+            Examination.ExamType.JEE_MAIN,
+            Examination.ExamType.JEE_ADVANCED,
+            Examination.ExamType.NEET,
+        } and ex.exam_type != exam_type_filter:
+            continue
+        if subject_filter:
+            sub_slug = ex.subject.slug if ex.subject_id else (ex.chapter.subject.slug if ex.chapter_id else '')
+            if sub_slug != subject_filter:
+                continue
+        if chapter_filter and str(ex.chapter_id or '') != chapter_filter:
+            continue
+        if q:
+            hay = f"{ex.title} {ex.chapter.name if ex.chapter_id else ''} {ex.subject.name if ex.subject_id else ''}".lower()
+            if q.lower() not in hay:
+                continue
+        filtered_tests.append(ex)
+
+    subjects = Subject.objects.filter(is_active=True).order_by('display_order')
+    chapters_qs = Chapter.objects.filter(is_active=True).select_related('subject').order_by('subject__display_order', 'display_order')
+    if subject_filter:
+        chapters_qs = chapters_qs.filter(subject__slug=subject_filter)
+
+    in_progress_map = {
+        att.examination_id: att
+        for att in ExaminationAttempt.objects.filter(
+            student=request.user,
+            status=ExaminationAttempt.Status.IN_PROGRESS,
+            expires_at__gt=now,
+        )
+    }
+
+    return render(request, 'student/chapter_practice.html', {
+        'subjects': subjects,
+        'chapters': chapters_qs,
+        'tests': filtered_tests,
+        'total_chapter_tests': len(all_chapter_tests),
+        'in_progress_map': in_progress_map,
+        'periodic_ctx': get_periodic_refresh_context(),
+        'active_filters': {
+            'exam_type': exam_type_filter,
+            'subject': subject_filter,
+            'chapter': chapter_filter,
+            'q': q,
+        },
+    })
+
+
 @student_required
 def exam_history_view(request):
     """
     Student Examination History.
     Shows scores/result link ONLY for attempts whose result has been released by an Administrator.
     """
+    _auto_finalize_expired_attempts(request.user)
     process_due_auto_releases()
-    attempts = (
+    attempts_qs = (
         ExaminationAttempt.objects.filter(student=request.user)
         .select_related('examination', 'examination__subject', 'examination__chapter')
         .order_by('-started_at')
@@ -171,9 +449,22 @@ def exam_history_view(request):
     released_results_by_attempt = {
         r.attempt_id: r for r in _released_results_for_student(request.user)
     }
+    page_obj = Paginator(attempts_qs, 20).get_page(request.GET.get('page'))
+    for att in page_obj.object_list:
+        att.released_result = released_results_by_attempt.get(att.id)
+
+    total_attempts_count = attempts_qs.count()
+    completed_attempts_count = attempts_qs.filter(
+        status__in=[ExaminationAttempt.Status.SUBMITTED, ExaminationAttempt.Status.AUTO_SUBMITTED]
+    ).count()
+
     return render(request, 'student/history.html', {
-        'attempts': attempts,
+        'attempts': page_obj,
+        'page_obj': page_obj,
         'released_results_by_attempt': released_results_by_attempt,
+        'total_attempts_count': total_attempts_count,
+        'completed_attempts_count': completed_attempts_count,
+        'released_results_count': len(released_results_by_attempt),
     })
 
 
@@ -190,10 +481,22 @@ def student_result_detail_view(request, attempt_id):
         id=attempt_id,
         student=request.user,
     )
-    result = ExaminationResult.objects.filter(attempt=attempt).first()
+    result = (
+        ExaminationResult.objects.filter(attempt=attempt)
+        .select_related(
+            'released_by',
+            'released_by__admin_profile',
+            'examination__results_published_by',
+            'examination__results_published_by__admin_profile',
+            'examination__created_by',
+            'examination__created_by__admin_profile',
+        )
+        .first()
+    )
     if not result or not result.is_visible_to_student:
         raise PermissionDenied('This examination result has not been released by the administrator yet.')
 
+    mark_result_notification_read(request.user, result)
     exam = attempt.examination
     rank, total_candidates, percentile = get_student_rank_for_result(result)
     pacing = get_pacing_comparison(result)
@@ -248,6 +551,7 @@ def student_result_detail_view(request, attempt_id):
         'attempt': attempt,
         'exam': exam,
         'result': result,
+        'publisher_admin': result.publisher_admin,
         'rank': rank,
         'total_candidates': total_candidates,
         'percentile': percentile,
@@ -319,7 +623,7 @@ def student_profile_view(request):
     """
     profile, _ = StudentProfile.objects.get_or_create(user=request.user)
     password_form = PasswordChangeForm(request.user)
-    active_tab = request.GET.get('tab', 'all').strip() or 'all'
+    active_tab = request.GET.get('tab', 'overview').strip() or 'overview'
 
     if request.method == 'POST':
         form_action = request.POST.get('form_action', 'update_profile')
@@ -331,7 +635,7 @@ def student_profile_view(request):
                 return redirect(f"{request.path}?tab=security")
             messages.error(request, 'Please correct the password errors below.')
         else:
-            active_tab = 'overview'
+            active_tab = 'edit'
             errors = apply_common_user_profile_update(request.user, request.POST, request.FILES)
             target_exam = request.POST.get('target_exam', profile.target_exam)
             if target_exam in dict(StudentProfile.TargetExam.choices):
@@ -428,8 +732,13 @@ def scoreboard_view(request):
     mode = request.GET.get('mode', 'exam').strip()
 
     released_exams = Examination.objects.filter(
-        results_published_to_students=True,
+        Q(results_published_to_students=True) | Q(results__is_released_to_student=True),
         results__isnull=False,
+    ).select_related(
+        'results_published_by',
+        'results_published_by__admin_profile',
+        'created_by',
+        'created_by__admin_profile',
     ).distinct().order_by('-created_at')
 
     if exam_type_filter in {
@@ -452,27 +761,49 @@ def scoreboard_view(request):
     standings = []
     my_entry = None
 
+    overall_standings = compute_overall_rankings(
+        exam_type_filter=exam_type_filter,
+        test_category_filter=test_category_filter,
+        released_only=True,
+    )
+    overall_my_entry = None
+    for row in overall_standings:
+        row['is_me'] = (row['student_id'] == request.user.id)
+        if row['is_me']:
+            overall_my_entry = row
+
     if mode == 'overall':
-        standings = compute_overall_rankings(
-            exam_type_filter=exam_type_filter,
-            test_category_filter=test_category_filter,
-            released_only=True,
-        )
+        standings = overall_standings
+        my_entry = overall_my_entry
     elif selected_exam:
         standings = compute_exam_rankings(selected_exam, released_only=True)
-
-    for entry in standings:
-        entry['is_me'] = (entry['student_id'] == request.user.id)
-        if entry['is_me']:
-            my_entry = entry
+        for entry in standings:
+            entry['is_me'] = (entry['student_id'] == request.user.id)
+            if entry['is_me']:
+                my_entry = entry
 
     podium = standings[:3]
     leader_score = standings[0]['total_marks'] if standings else None
+    scoreboard_publisher = None
+    if selected_exam:
+        first_rel = (
+            ExaminationResult.objects.filter(examination=selected_exam)
+            .filter(Q(examination__results_published_to_students=True) | Q(is_released_to_student=True))
+            .select_related('released_by', 'released_by__admin_profile')
+            .order_by('-released_at')
+            .first()
+        )
+        scoreboard_publisher = (
+            selected_exam.results_published_by
+            or (first_rel.released_by if first_rel else None)
+            or selected_exam.created_by
+        )
 
     return render(request, 'student/scoreboard.html', {
         'mode': 'overall' if mode == 'overall' else 'exam',
         'released_exams': released_exams,
         'selected_exam': selected_exam,
+        'scoreboard_publisher': scoreboard_publisher,
         'exam_type_filter': exam_type_filter,
         'test_category_filter': test_category_filter,
         'standings': standings,
@@ -480,6 +811,9 @@ def scoreboard_view(request):
         'my_entry': my_entry,
         'leader_score': leader_score,
         'total_competitors': len(standings),
+        'overall_standings': overall_standings,
+        'overall_my_entry': overall_my_entry,
+        'overall_total_competitors': len(overall_standings),
     })
 
 
@@ -540,6 +874,7 @@ def revision_hub_view(request):
     process_due_auto_releases()
     released_results = list(_released_results_for_student(request.user))
     subject_filter = request.GET.get('subject', '').strip()
+    exam_filter = request.GET.get('exam', '').strip()
 
     eval_qs = QuestionEvaluation.objects.filter(result__in=released_results).select_related(
         'result__examination',
@@ -552,6 +887,8 @@ def revision_hub_view(request):
 
     chapter_buckets: dict[int, dict] = {}
     mistakes: list[dict] = []
+    mistakes_by_exam_map: dict[int, dict] = {}
+    mistake_exam_options: dict[int, Examination] = {}
     solution_allowed_q_ids: set[int] = set()
     latest_eval_by_q: dict[int, QuestionEvaluation] = {}
 
@@ -601,12 +938,30 @@ def revision_hub_view(request):
             exam.show_solutions_to_students
             and ev.status in {QuestionEvaluation.EvalStatus.INCORRECT, QuestionEvaluation.EvalStatus.PARTIAL}
         ):
-            mistakes.append({
+            mistake_exam_options[exam.id] = exam
+            if exam_filter and str(exam.id) != exam_filter:
+                continue
+            item = {
                 'evaluation': ev,
                 'question': q,
                 'exam': exam,
                 'attempt_id': ev.result.attempt_id,
-            })
+            }
+            mistakes.append(item)
+            group = mistakes_by_exam_map.setdefault(
+                exam.id,
+                {
+                    'exam': exam,
+                    'attempt_id': ev.result.attempt_id,
+                    'publisher_admin': ev.result.publisher_admin,
+                    'mistakes': [],
+                },
+            )
+            group['mistakes'].append(item)
+
+    mistakes_by_exam = list(mistakes_by_exam_map.values())
+    for grp in mistakes_by_exam:
+        grp['mistake_count'] = len(grp['mistakes'])
 
     chapter_analytics = []
     for item in chapter_buckets.values():
@@ -645,9 +1000,30 @@ def revision_hub_view(request):
     return render(request, 'student/revision.html', {
         'chapter_analytics': chapter_analytics,
         'mistakes': mistakes[:50],
+        'mistakes_by_exam': mistakes_by_exam,
+        'mistake_exams': sorted(mistake_exam_options.values(), key=lambda e: e.title),
+        'exam_filter': exam_filter,
         'bookmarks': bookmarks,
         'bookmarked_q_ids': bookmarked_q_ids,
         'subjects': Subject.objects.filter(is_active=True).order_by('display_order'),
         'subject_filter': subject_filter,
         'released_count': len(released_results),
     })
+
+
+@student_api_required
+@require_POST
+def api_mark_notifications_read(request):
+    """Mark one or all student notifications as read."""
+    try:
+        payload = json.loads(request.body.decode('utf-8') or '{}')
+    except (ValueError, UnicodeDecodeError):
+        payload = {}
+
+    notif_id = payload.get('notification_id')
+    qs = StudentNotification.objects.filter(student=request.user, is_read=False)
+    if notif_id:
+        qs = qs.filter(pk=notif_id)
+    updated = qs.update(is_read=True, read_at=timezone.now())
+    unread = StudentNotification.objects.filter(student=request.user, is_read=False).count()
+    return JsonResponse({'ok': True, 'updated': updated, 'unread_count': unread})

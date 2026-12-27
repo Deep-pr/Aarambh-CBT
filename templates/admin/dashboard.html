@@ -7,6 +7,14 @@
 {% endblock %}
 
 {% block header_actions %}
+    <button type="button" id="btn-toggle-admin-filters" aria-expanded="false"
+            class="btn-secondary px-3.5 py-2 text-xs inline-flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/></svg>
+        <span>Filters</span>
+        {% if filters.student or filters.examination or filters.subject or filters.test_type or filters.date_from %}
+            <span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
+        {% endif %}
+    </button>
     <a href="{% url 'administrators:ai_generator' %}" class="btn-primary px-3.5 py-2 text-xs">
         + AI Questions
     </a>
@@ -78,8 +86,8 @@
         </a>
     </div>
 
-    <!-- Analytics Filters -->
-    <form method="get" class="saas-card p-4 grid sm:grid-cols-3 lg:grid-cols-6 gap-3 items-end">
+    <!-- Collapsible Analytics Filters (Hidden until toggled from header Filters button) -->
+    <form id="admin-analytics-filter-form" method="get" class="hidden saas-card p-4 grid sm:grid-cols-3 lg:grid-cols-6 gap-3 items-end">
         <div>
             <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Student</label>
             <input type="text" name="student" value="{{ filters.student }}" placeholder="Name / Roll No" class="platform-input">
@@ -120,6 +128,18 @@
             <a href="{% url 'administrators:dashboard' %}" class="btn-secondary py-2 px-3 text-xs">Reset</a>
         </div>
     </form>
+
+    <script>
+    (function () {
+        const filterBtn = document.getElementById('btn-toggle-admin-filters');
+        const filterForm = document.getElementById('admin-analytics-filter-form');
+        filterBtn?.addEventListener('click', () => {
+            if (!filterForm) return;
+            const isHidden = filterForm.classList.toggle('hidden');
+            filterBtn.setAttribute('aria-expanded', isHidden ? 'false' : 'true');
+        });
+    })();
+    </script>
 
     <!-- Score KPIs -->
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">

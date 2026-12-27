@@ -137,9 +137,20 @@ class AIGenerationForm(forms.Form):
     topic = forms.ModelChoiceField(queryset=Topic.objects.filter(is_active=True), required=False)
     difficulty = forms.ChoiceField(choices=Question.Difficulty.choices)
     question_type = forms.ChoiceField(choices=Question.QuestionType.choices)
-    count = forms.IntegerField(min_value=1, max_value=10, initial=3)
+    count = forms.IntegerField(min_value=1, max_value=20, initial=3)
     positive_marks = forms.DecimalField(max_digits=5, decimal_places=2, initial=4.00)
     negative_marks = forms.DecimalField(max_digits=5, decimal_places=2, initial=1.00)
+
+    def clean(self):
+        cleaned = super().clean()
+        subject = cleaned.get('subject')
+        chapter = cleaned.get('chapter')
+        topic = cleaned.get('topic')
+        if subject and chapter and chapter.subject_id != subject.id:
+            self.add_error('chapter', 'Selected chapter does not belong to the chosen subject.')
+        if chapter and topic and topic.chapter_id != chapter.id:
+            self.add_error('topic', 'Selected topic does not belong to the chosen chapter.')
+        return cleaned
 
 
 class ExaminationForm(forms.ModelForm):
@@ -169,10 +180,16 @@ class ExaminationForm(forms.ModelForm):
         widgets = {
             'description': forms.Textarea(attrs={'rows': 2}),
             'instructions': forms.Textarea(attrs={'rows': 4}),
-            'auto_release_at': forms.DateTimeInput(attrs={'type': 'datetime-local'}),
-            'scheduled_start': forms.DateTimeInput(attrs={'type': 'datetime-local'}),
-            'scheduled_end': forms.DateTimeInput(attrs={'type': 'datetime-local'}),
+            'auto_release_at': forms.DateTimeInput(format='%Y-%m-%dT%H:%M', attrs={'type': 'datetime-local'}),
+            'scheduled_start': forms.DateTimeInput(format='%Y-%m-%dT%H:%M', attrs={'type': 'datetime-local'}),
+            'scheduled_end': forms.DateTimeInput(format='%Y-%m-%dT%H:%M', attrs={'type': 'datetime-local'}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        dt_formats = ['%Y-%m-%dT%H:%M', '%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M']
+        for dt_field in ('auto_release_at', 'scheduled_start', 'scheduled_end'):
+            self.fields[dt_field].input_formats = dt_formats
 
     def clean(self):
         cleaned = super().clean()
@@ -223,12 +240,34 @@ class AIExamBuilderForm(forms.Form):
 
 
 class DailyScheduleForm(forms.ModelForm):
+    daily_exam_questions = forms.IntegerField(
+        min_value=3,
+        max_value=90,
+        initial=15,
+        widget=forms.NumberInput(attrs={'class': 'platform-input w-full text-center font-mono font-bold', 'min': 3, 'max': 90}),
+    )
+    subject_exam_questions = forms.IntegerField(
+        min_value=1,
+        max_value=50,
+        initial=10,
+        widget=forms.NumberInput(attrs={'class': 'platform-input w-full text-center font-mono font-bold', 'min': 1, 'max': 50}),
+    )
+    chapter_exam_questions = forms.IntegerField(
+        min_value=1,
+        max_value=50,
+        initial=5,
+        widget=forms.NumberInput(attrs={'class': 'platform-input w-full text-center font-mono font-bold', 'min': 1, 'max': 50}),
+    )
+
     class Meta:
         model = DailyQuestionSchedule
         fields = [
             'is_enabled',
             'exam_rotation',
             'questions_per_subject',
+            'daily_exam_questions',
+            'subject_exam_questions',
+            'chapter_exam_questions',
             'auto_create_daily_draft_exam',
             'auto_publish_daily_test',
         ]

@@ -88,8 +88,42 @@
             {% endfor %}
         </div>
 
-        <!-- Right: Assign Approved Questions -->
-        <div class="lg:col-span-5 space-y-3">
+        <!-- Right: Quick Add Quantity + Assign Approved Questions -->
+        <div class="lg:col-span-5 space-y-4">
+            {% if sections %}
+                <form method="post" class="saas-card p-5 space-y-3 border-l-4 border-l-blue-600">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="add_quantity">
+                    <div class="flex items-center justify-between gap-2">
+                        <h2 class="font-display text-sm font-bold text-navy-900">Quick Add Question Quantity</h2>
+                        <a href="{% url 'administrators:ai_generator' %}" class="text-[11px] font-semibold text-blue-600 hover:underline">+ Generate via AI</a>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2.5 items-end">
+                        <div class="col-span-2">
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Target Section</label>
+                            <select name="section_id" required class="platform-input">
+                                {% for sec in sections %}
+                                    <option value="{{ sec.id }}">{{ sec.name }} ({{ sec.subject.code }} &bull; {{ sec.section_questions.count }} Qs)</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Quantity</label>
+                            <input type="number" name="quantity" min="1" max="50" value="5" required class="platform-input text-center font-mono font-bold">
+                        </div>
+                    </div>
+                    {% if exam.chapter_id %}
+                        <label class="flex items-center gap-2 text-xs text-slate-600">
+                            <input type="checkbox" name="allow_other_chapters" value="1" checked class="h-3.5 w-3.5 rounded border-slate-300 text-navy-900">
+                            <span>Use other chapters in {{ exam.subject.name|default:"subject" }} if chapter bank runs short</span>
+                        </label>
+                    {% endif %}
+                    <button type="submit" class="btn-primary w-full py-2 text-xs">
+                        Add Question Quantity to Section
+                    </button>
+                </form>
+            {% endif %}
+
             <form method="get" class="saas-card p-3 flex gap-2">
                 <input type="text" name="q" value="{{ q_search }}" placeholder="Search statement or chapter..." class="platform-input flex-1">
                 <button type="submit" class="btn-primary px-3.5 py-2 text-xs">Search</button>
@@ -97,7 +131,7 @@
             <form method="post" class="saas-card p-5 space-y-4 sticky top-20">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="add_questions">
-                <h2 class="font-display text-sm font-bold text-navy-900">Assign Approved Questions to Section</h2>
+                <h2 class="font-display text-sm font-bold text-navy-900">Pick Specific Approved Questions</h2>
 
                 {% if sections %}
                     <div>

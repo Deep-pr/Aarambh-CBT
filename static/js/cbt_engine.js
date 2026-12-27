@@ -382,14 +382,16 @@
             q.options.forEach((opt) => {
                 const isChecked = selectedSet.has(opt.label);
                 const labelEl = document.createElement('label');
-                labelEl.className = `flex items-start gap-3 p-3.5 rounded-lg border cursor-pointer transition-colors ${
-                    isChecked ? 'border-blue-700 bg-blue-50/60' : 'border-slate-200 hover:bg-slate-50'
+                labelEl.className = `flex items-center gap-3.5 p-3.5 rounded-xl border cursor-pointer transition-all ${
+                    isChecked ? 'border-blue-700 bg-blue-50/70 ring-1 ring-blue-600/20' : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50/80'
                 }`;
                 labelEl.innerHTML = `
                     <input type="${inputType}" name="cbt-option" value="${escapeAttr(opt.label)}" ${isChecked ? 'checked' : ''}
-                        class="mt-1 h-4 w-4 text-blue-800 focus:ring-blue-700 border-slate-300" />
-                    <div class="text-sm text-slate-800 leading-relaxed flex-1">
-                        <span class="font-semibold text-slate-900 mr-2">(${escapeHtml(opt.label)})</span>
+                        class="h-4 w-4 shrink-0 text-blue-800 focus:ring-blue-700 border-slate-300" />
+                    <span class="w-7 h-7 rounded-lg border text-xs font-bold flex items-center justify-center shrink-0 ${
+                        isChecked ? 'bg-blue-700 text-white border-blue-700' : 'bg-slate-100 text-navy-900 border-slate-200'
+                    }">${escapeHtml(opt.label)}</span>
+                    <div class="text-sm sm:text-[15px] text-slate-900 leading-relaxed flex-1 min-w-0 overflow-x-auto py-0.5">
                         <span>${escapeHtml(opt.text)}</span>
                     </div>
                 `;
@@ -402,12 +404,18 @@
                         selected_options: draft.selected_options,
                         is_marked_for_review: q.response.is_marked_for_review,
                     });
-                    // Update border highlight
+                    // Update border & badge highlight
                     qOptionsEl.querySelectorAll('label').forEach((lbl) => {
                         const cb = lbl.querySelector('input');
-                        lbl.className = `flex items-start gap-3 p-3.5 rounded-lg border cursor-pointer transition-colors ${
-                            cb.checked ? 'border-blue-700 bg-blue-50/60' : 'border-slate-200 hover:bg-slate-50'
+                        const badge = lbl.querySelector('span');
+                        lbl.className = `flex items-center gap-3.5 p-3.5 rounded-xl border cursor-pointer transition-all ${
+                            cb.checked ? 'border-blue-700 bg-blue-50/70 ring-1 ring-blue-600/20' : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50/80'
                         }`;
+                        if (badge) {
+                            badge.className = `w-7 h-7 rounded-lg border text-xs font-bold flex items-center justify-center shrink-0 ${
+                                cb.checked ? 'bg-blue-700 text-white border-blue-700' : 'bg-slate-100 text-navy-900 border-slate-200'
+                            }`;
+                        }
                     });
                 });
                 qOptionsEl.appendChild(labelEl);

@@ -1,8 +1,37 @@
+import re
 import uuid
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
+
+_FULL_DATE_RE = re.compile(r'\b\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{4}\b')
+_SHORT_PAREN_DATE_RE = re.compile(r'\((\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec))\)\s*$')
+
+
+def ensure_dated_exam_title(title: str, target_date=None) -> str:
+    """Ensure every Examination title includes its creation/cycle date (DD Mon YYYY)."""
+    cleaned = (title or '').strip()
+    if not cleaned:
+        return cleaned
+    if _FULL_DATE_RE.search(cleaned):
+        return cleaned[:200]
+
+    if target_date is None:
+        date_obj = timezone.localdate()
+    elif hasattr(target_date, 'astimezone'):
+        date_obj = timezone.localtime(target_date).date()
+    else:
+        date_obj = target_date
+
+    short_match = _SHORT_PAREN_DATE_RE.search(cleaned)
+    if short_match:
+        dated = _SHORT_PAREN_DATE_RE.sub(f'({short_match.group(1)} {date_obj:%Y})', cleaned)
+        return dated[:200]
+
+    suffix = f' ({date_obj:%d %b %Y})'
+    max_base = 200 - len(suffix)
+    return f'{cleaned[:max_base].rstrip()}{suffix}'
 
 
 class Examination(models.Model):
@@ -60,6 +89,13 @@ class Examination(models.Model):
         default=False,
         db_index=True,
         help_text='When enabled by an administrator, students can view their scores for this exam.',
+    )
+    results_published_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='published_exam_results',
     )
     show_solutions_to_students = models.BooleanField(
         default=False,
@@ -128,6 +164,12 @@ class Examination(models.Model):
             total = sum(float(eq.positive_marks) for eq in qs)
         self.total_marks = total
         self.save(update_fields=['total_questions', 'total_marks', 'updated_at'])
+
+    def save(self, *args, **kwargs):
+        update_fields = kwargs.get('update_fields')
+        if self.title and (update_fields is None or 'title' in update_fields):
+            self.title = ensure_dated_exam_title(self.title, self.created_at)
+        super().save(*args, **kwargs)
 
     def __str__(self) -> str:
         return f"{self.title} ({self.get_exam_type_display()})"

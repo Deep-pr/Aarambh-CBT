@@ -47,7 +47,7 @@
             }
         }
     </script>
-    <link rel="stylesheet" href="{% static 'css/platform.css' %}?v=20261226c">
+    <link rel="stylesheet" href="{% static 'css/platform.css' %}?v=20261227">
     <script>
         window.MathJax = {
             tex: {
@@ -126,6 +126,74 @@
         {% endblock %}
         <script src="{% static 'js/ui_motion.js' %}?v=20261226c"></script>
     {% endblock %}
+    <!-- Global Full-Size Profile Photo Viewer Modal (rendered on all pages including portal_shell) -->
+    <div id="global-photo-modal" class="hidden fixed inset-0 z-[100] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="global-photo-modal-name">
+        <div class="relative max-w-lg w-full bg-white dark:bg-[#111C2E] rounded-2xl border border-slate-200 dark:border-[#25344B] shadow-2xl overflow-hidden animate-fade-up">
+            <div class="px-4 py-3 border-b border-slate-200 dark:border-[#25344B] flex items-center justify-between gap-3">
+                <div>
+                    <div id="global-photo-modal-name" class="text-sm font-bold text-navy-900">Profile Photo</div>
+                    <div id="global-photo-modal-role" class="text-[11px] text-slate-500"></div>
+                </div>
+                <button type="button" id="global-photo-modal-close" aria-label="Close photo preview" class="w-8 h-8 rounded-lg border border-slate-200 dark:border-[#25344B] text-slate-600 hover:bg-slate-100 flex items-center justify-center text-sm font-bold">&times;</button>
+            </div>
+            <div class="p-4 bg-slate-50 dark:bg-[#0B1220] flex items-center justify-center">
+                <img id="global-photo-modal-img" src="" alt="Full-size profile photo" class="max-h-[75vh] w-auto rounded-xl object-contain shadow-sm">
+            </div>
+        </div>
+    </div>
+    <script>
+    (function () {
+        const modal = document.getElementById('global-photo-modal');
+        const imgEl = document.getElementById('global-photo-modal-img');
+        const nameEl = document.getElementById('global-photo-modal-name');
+        const roleEl = document.getElementById('global-photo-modal-role');
+        const closeBtn = document.getElementById('global-photo-modal-close');
+        if (!modal || !imgEl) return;
+
+        function openPhotoModal(trigger) {
+            const src = trigger.getAttribute('data-avatar-preview-src');
+            if (!src) return;
+            imgEl.src = src;
+            nameEl.textContent = trigger.getAttribute('data-avatar-preview-name') || 'Profile Photo';
+            roleEl.textContent = trigger.getAttribute('data-avatar-preview-role') || '';
+            modal.classList.remove('hidden');
+        }
+
+        function closePhotoModal() {
+            modal.classList.add('hidden');
+            imgEl.src = '';
+        }
+
+        document.addEventListener('click', (e) => {
+            const trigger = e.target.closest('[data-avatar-preview-src]');
+            if (!trigger) return;
+            const src = trigger.getAttribute('data-avatar-preview-src');
+            if (!src) return;
+            e.preventDefault();
+            e.stopPropagation();
+            openPhotoModal(trigger);
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !modal.classList.contains('hidden')) {
+                closePhotoModal();
+                return;
+            }
+            if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('[role="button"][data-avatar-preview-src]')) {
+                const trigger = e.target.closest('[role="button"][data-avatar-preview-src]');
+                if (trigger.getAttribute('data-avatar-preview-src')) {
+                    e.preventDefault();
+                    openPhotoModal(trigger);
+                }
+            }
+        });
+
+        closeBtn?.addEventListener('click', closePhotoModal);
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) closePhotoModal();
+        });
+    })();
+    </script>
     {% block extra_scripts %}{% endblock %}
 </body>
 </html>

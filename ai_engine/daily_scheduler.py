@@ -1,7 +1,7 @@
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 from django.db import IntegrityError, transaction
-from django.db.models import Max
+from django.db.models import Max, Q
 from django.utils import timezone
 from accounts.cleanup import purge_unverified_accounts
 from accounts.models import User
@@ -12,6 +12,18 @@ from .models import DailyQuestionRun, DailyQuestionSchedule, PeriodicTestRotatio
 from .service import generate_and_queue_questions
 
 
+SUBJECT_WISE_QUESTION_COUNT = 10
+CHAPTER_WISE_QUESTION_COUNT = 5
+
+
+def _distribute_subject_question_counts(total_questions: int, num_subjects: int) -> list[int]:
+    """Distribute `total_questions` as evenly as possible across `num_subjects`."""
+    if num_subjects <= 0:
+        return []
+    base, rem = divmod(max(0, total_questions), num_subjects)
+    return [base + (1 if idx < rem else 0) for idx in range(num_subjects)]
+
+
 def next_local_midnight_after(cycle_date, days_ahead: int):
     """Return timezone-aware local midnight `days_ahead` days after `cycle_date`."""
     target_day = cycle_date + timedelta(days=days_ahead)
@@ -19,17 +31,64 @@ def next_local_midnight_after(cycle_date, days_ahead: int):
     return timezone.make_aware(naive, timezone.get_current_timezone())
 
 
+def _cleanup_superseded_periodic_exams(cadence: str, keep_exam: Examination) -> None:
+    """
+    Once `keep_exam` is published with questions, delete old-date periodic tests
+    that have no attempts, and archive any with historical attempts so student
+    test sections only show current tests.
+    """
+    if keep_exam.status != Examination.Status.PUBLISHED or keep_exam.total_questions <= 0:
+        return
+
+    prev_rot_qs = PeriodicTestRotation.objects.filter(cadence=cadence, is_current=True).exclude(examination=keep_exam)
+    old_ids = set(prev_rot_qs.values_list('examination_id', flat=True))
+    prev_rot_qs.update(is_current=False)
+
+    if cadence == PeriodicTestRotation.Cadence.DAILY:
+        code_parts = keep_exam.code.split('-')
+        today_prefix = f"DAILY-{code_parts[1]}" if keep_exam.code.startswith('DAILY-') and len(code_parts) >= 2 else ''
+        extra_qs = Examination.objects.filter(
+            test_category=Examination.TestCategory.FULL_LENGTH,
+        ).filter(Q(code__startswith='DAILY-') | Q(code__contains='-GEMINI-')).exclude(pk=keep_exam.pk)
+        if today_prefix:
+            extra_qs = extra_qs.exclude(code__startswith=today_prefix)
+    elif cadence == PeriodicTestRotation.Cadence.THREE_DAY:
+        code_parts = keep_exam.code.split('-')
+        today_prefix = f"SUB3D-{code_parts[1]}" if keep_exam.code.startswith('SUB3D-') and len(code_parts) >= 2 else ''
+        extra_qs = Examination.objects.filter(
+            test_category=Examination.TestCategory.SUBJECT_WISE,
+            code__startswith='SUB3D-',
+        ).exclude(pk=keep_exam.pk)
+        if today_prefix:
+            extra_qs = extra_qs.exclude(code__startswith=today_prefix)
+    else:
+        code_parts = keep_exam.code.split('-')
+        today_prefix = f"CHP7D-{code_parts[1]}" if keep_exam.code.startswith('CHP7D-') and len(code_parts) >= 2 else ''
+        extra_qs = Examination.objects.filter(
+            test_category=Examination.TestCategory.CHAPTER_WISE,
+            code__startswith='CHP7D-',
+        ).exclude(pk=keep_exam.pk)
+        if today_prefix:
+            extra_qs = extra_qs.exclude(code__startswith=today_prefix)
+
+    old_ids.update(extra_qs.values_list('id', flat=True))
+    if not old_ids:
+        return
+
+    now = timezone.now()
+    for old_exam in Examination.objects.filter(pk__in=old_ids):
+        if old_exam.attempts.exists():
+            if old_exam.status != Examination.Status.ARCHIVED:
+                old_exam.status = Examination.Status.ARCHIVED
+                old_exam.save(update_fields=['status', 'updated_at'])
+        else:
+            old_exam.delete()
+
+
 def _register_periodic_rotation(cadence: str, cycle_date, days_ahead: int, exam: Examination) -> PeriodicTestRotation:
-    """Mark any previous rotation for `cadence` inactive (preserving old attempts) and register `exam`."""
+    """Register `exam` as the active rotation for `cadence` and clean up superseded old-date tests."""
     next_refresh = next_local_midnight_after(cycle_date, days_ahead)
-    prev_qs = PeriodicTestRotation.objects.filter(cadence=cadence, is_current=True).exclude(examination=exam)
-    old_exam_ids = list(prev_qs.values_list('examination_id', flat=True))
-    prev_qs.update(is_current=False)
-    if old_exam_ids:
-        Examination.objects.filter(pk__in=old_exam_ids, status=Examination.Status.PUBLISHED).update(
-            status=Examination.Status.ARCHIVED,
-            updated_at=timezone.now(),
-        )
+    _cleanup_superseded_periodic_exams(cadence, exam)
 
     rot, _ = PeriodicTestRotation.objects.update_or_create(
         cadence=cadence,
@@ -58,6 +117,140 @@ DAILY_DIFFICULTY_ROTATION = [
     Question.Difficulty.MODERATE,
     Question.Difficulty.DIFFICULT,
 ]
+
+
+def _ensure_companion_daily_track_exams(today, primary_exam_type: str, actor: User, schedule: DailyQuestionSchedule) -> list[Examination]:
+    """
+    Ensure every configured daily track (JEE Main, JEE Advanced, NEET) has an active
+    published Daily Mock Test for `today`, so filtering by JEE Advanced or NEET always
+    shows today's daily test.
+    """
+    if schedule.exam_rotation == DailyQuestionSchedule.ExamRotation.BOTH:
+        tracks = ['JEE_MAIN', 'JEE_ADVANCED']
+    elif schedule.exam_rotation == DailyQuestionSchedule.ExamRotation.ALL:
+        tracks = ['JEE_MAIN', 'JEE_ADVANCED', 'NEET']
+    else:
+        tracks = [schedule.exam_rotation]
+
+    now = timezone.now()
+    next_refresh = next_local_midnight_after(today, 1)
+    base_per_sub = max(1, min(int(schedule.questions_per_subject or 5), 5))
+    created_exams: list[Examination] = []
+
+    for track in tracks:
+        if track == primary_exam_type:
+            continue
+        subjects = list(subjects_for_exam_type(track))
+        if not subjects:
+            continue
+
+        configured_daily = int(getattr(schedule, 'daily_exam_questions', 0) or 0)
+        target_total = (
+            max(3, configured_daily)
+            if len(subjects) >= 3 and configured_daily > 0
+            else base_per_sub * len(subjects)
+        )
+        per_sub_counts = _distribute_subject_question_counts(target_total, len(subjects))
+
+        suffix = {'JEE_MAIN': 'JEEM', 'JEE_ADVANCED': 'JEEA', 'NEET': 'NEET'}.get(track, track)
+        track_label = {'JEE_MAIN': 'JEE Main', 'JEE_ADVANCED': 'JEE Advanced', 'NEET': 'NEET UG'}.get(track, track)
+        daily_code = f"DAILY-{today:%Y%m%d}-{suffix}"
+        existing = Examination.objects.filter(code=daily_code, status=Examination.Status.PUBLISHED).first()
+        if existing and existing.total_questions == target_total:
+            continue
+
+        with transaction.atomic():
+            exam, _ = Examination.objects.get_or_create(
+                code=daily_code,
+                defaults={
+                    'title': f"Daily AI {track_label} Mock Test ({today:%d %b %Y})",
+                    'exam_type': track,
+                    'test_category': Examination.TestCategory.FULL_LENGTH,
+                    'duration_minutes': 90,
+                    'description': f'Daily {track_label} assessment for {today:%d %b %Y}.',
+                    'status': Examination.Status.PUBLISHED,
+                    'show_solutions_to_students': True,
+                    'scheduled_end': next_refresh,
+                    'is_active': True,
+                    'created_by': actor,
+                },
+            )
+            if not exam.attempts.exists() and exam.exam_questions.count() > target_total:
+                exam.exam_questions.all().delete()
+            for order, (sub, sec_target) in enumerate(zip(subjects, per_sub_counts), start=1):
+                sec = exam.sections.filter(subject=sub).first()
+                if not sec:
+                    sec = ExaminationSection.objects.create(
+                        examination=exam,
+                        name=f"{sub.name} Daily Section",
+                        subject=sub,
+                        display_order=order,
+                        positive_marks=Decimal('4.00'),
+                        negative_marks=Decimal('1.00'),
+                        partial_marking=(track == 'JEE_ADVANCED'),
+                    )
+                if sec.section_questions.count() >= sec_target:
+                    continue
+
+                needed = sec_target - sec.section_questions.count()
+                already_ids = set(exam.exam_questions.values_list('question_id', flat=True))
+                qs_pool = Question.objects.filter(
+                    subject=sub,
+                    approval_status=Question.ApprovalStatus.APPROVED,
+                    is_active=True,
+                ).exclude(pk__in=already_ids)
+                preferred = list(qs_pool.filter(exam_type__in=[track, 'BOTH', 'ALL']).order_by('-created_at')[:needed])
+                if len(preferred) < needed:
+                    more = list(qs_pool.exclude(pk__in=[q.id for q in preferred]).order_by('-created_at')[: needed - len(preferred)])
+                    preferred.extend(more)
+                if not preferred:
+                    ch = sub.chapters.filter(is_active=True).order_by('display_order', 'id').first()
+                    if ch:
+                        try:
+                            _, gen_qs, _ = generate_and_queue_questions(
+                                admin_user=actor,
+                                exam_type=track,
+                                subject=sub,
+                                chapter=ch,
+                                topic=ch.topics.filter(is_active=True).first(),
+                                difficulty=Question.Difficulty.MODERATE,
+                                question_type=Question.QuestionType.SINGLE_MCQ,
+                                count=needed,
+                                positive_marks=Decimal('4.00'),
+                                negative_marks=Decimal('1.00'),
+                                skip_rate_limit=True,
+                            )
+                            for q in gen_qs:
+                                q.approval_status = Question.ApprovalStatus.APPROVED
+                                q.approved_by = actor
+                                q.approved_at = now
+                                q.save(update_fields=['approval_status', 'approved_by', 'approved_at', 'updated_at'])
+                            preferred.extend(gen_qs)
+                        except Exception:
+                            pass
+
+                next_num = (exam.exam_questions.aggregate(m=Max('question_number'))['m'] or 0) + 1
+                for q in preferred:
+                    if not ExaminationQuestion.objects.filter(examination=exam, question=q).exists():
+                        ExaminationQuestion.objects.create(
+                            examination=exam,
+                            section=sec,
+                            question=q,
+                            question_number=next_num,
+                            positive_marks=Decimal('4.00'),
+                            negative_marks=Decimal('1.00'),
+                            partial_marking=sec.partial_marking,
+                        )
+                        next_num += 1
+
+            exam.recalculate_totals()
+            if exam.total_questions > 0:
+                exam.status = Examination.Status.PUBLISHED
+                exam.scheduled_end = next_refresh
+                exam.show_solutions_to_students = True
+                exam.save(update_fields=['status', 'scheduled_end', 'show_solutions_to_students', 'updated_at'])
+                created_exams.append(exam)
+    return created_exams
 
 
 def ensure_daily_questions_for_today(
@@ -141,7 +334,15 @@ def ensure_daily_questions_for_today(
 
     generated_batch_ids: list[int] = []
     generated_question_ids: list[int] = []
-    for s_idx, sub in enumerate(subjects):
+    configured_daily = int(getattr(schedule, 'daily_exam_questions', 0) or 0)
+    daily_target_total = (
+        max(3, configured_daily)
+        if len(subjects) >= 3 and configured_daily > 0
+        else schedule.questions_per_subject * len(subjects)
+    )
+    per_sub_targets = _distribute_subject_question_counts(daily_target_total, len(subjects))
+
+    for s_idx, (sub, sub_count) in enumerate(zip(subjects, per_sub_targets)):
         chapters = list(sub.chapters.filter(is_active=True).order_by('display_order', 'id'))
         if not chapters:
             notes_list.append(f'{sub.name}: skipped (no active chapters).')
@@ -176,7 +377,7 @@ def ensure_daily_questions_for_today(
                 topic=topic,
                 difficulty=difficulty,
                 question_type=q_type,
-                count=schedule.questions_per_subject,
+                count=sub_count,
                 positive_marks=pos,
                 negative_marks=neg,
                 skip_rate_limit=True,
@@ -185,14 +386,14 @@ def ensure_daily_questions_for_today(
             generated_question_ids.extend(q.id for q in created_qs)
             total_generated += len(created_qs)
             notes_list.append(
-                f"{sub.code} ({chapter.name}, {q_type}): +{len(created_qs)}/{schedule.questions_per_subject}"
+                f"{sub.code} ({chapter.name}, {q_type}): +{len(created_qs)}/{sub_count}"
             )
             if errs:
                 notes_list.append(f"{sub.code} validation notes: {'; '.join(errs[:2])}")
         except Exception as exc:
             notes_list.append(f"{sub.code} error: {exc}")
 
-    expected_total = schedule.questions_per_subject * len(subjects)
+    expected_total = sum(per_sub_targets)
     if total_generated == expected_total and expected_total > 0:
         status = DailyQuestionRun.RunStatus.SUCCESS
     elif total_generated > 0:
@@ -247,6 +448,8 @@ def ensure_daily_questions_for_today(
     daily_exam_ref = run_record.daily_exam
     if daily_exam_ref and daily_exam_ref.status == Examination.Status.PUBLISHED:
         _register_periodic_rotation(PeriodicTestRotation.Cadence.DAILY, today, 1, daily_exam_ref)
+        if schedule.auto_publish_daily_test:
+            _ensure_companion_daily_track_exams(today, exam_type, actor, schedule)
 
     return run_record, True
 
@@ -435,15 +638,15 @@ def _build_periodic_exam_with_questions(
                 negative_marks=Decimal('1.00'),
             )
         next_num = (exam.exam_questions.aggregate(m=Max('question_number'))['m'] or 0) + 1
-        for q in chosen_questions:
+        for q in chosen_questions[:question_count]:
             if not ExaminationQuestion.objects.filter(examination=exam, question=q).exists():
                 ExaminationQuestion.objects.create(
                     examination=exam,
                     section=sec,
                     question=q,
                     question_number=next_num,
-                    positive_marks=q.positive_marks,
-                    negative_marks=q.negative_marks,
+                    positive_marks=Decimal('4.00'),
+                    negative_marks=Decimal('1.00'),
                     partial_marking=sec.partial_marking,
                 )
                 next_num += 1
@@ -475,6 +678,11 @@ def ensure_periodic_rotations(
     if not actor:
         return {'THREE_DAY': None, 'WEEKLY': None}
 
+    if schedule.auto_publish_daily_test:
+        today_run = DailyQuestionRun.objects.filter(run_date=today).first()
+        primary_track = today_run.exam_type_used if today_run else ''
+        _ensure_companion_daily_track_exams(today, primary_track, actor, schedule)
+
     results: dict[str, PeriodicTestRotation | None] = {'THREE_DAY': None, 'WEEKLY': None}
 
     # 1. Subject-Wise 3-Day Rotation
@@ -497,9 +705,10 @@ def ensure_periodic_rotations(
             next_sub_refresh = next_local_midnight_after(today, 3)
             chapters = list(sub.chapters.filter(is_active=True).order_by('display_order', 'id'))
             picked_ch = chapters[(today.toordinal() // 3) % len(chapters)] if chapters else None
+            subject_q_count = max(1, int(getattr(schedule, 'subject_exam_questions', SUBJECT_WISE_QUESTION_COUNT) or SUBJECT_WISE_QUESTION_COUNT))
             sub_exam = _build_periodic_exam_with_questions(
                 code=f"SUB3D-{today:%Y%m%d}-{sub.code}",
-                title=f"3-Day Subject Rotation: {sub.name} ({today:%d %b})",
+                title=f"3-Day Subject Rotation: {sub.name} ({today:%d %b %Y})",
                 description=f"Auto-refreshed every 3 days covering key {sub.name} concepts.",
                 exam_type=exam_track,
                 test_category=Examination.TestCategory.SUBJECT_WISE,
@@ -508,7 +717,7 @@ def ensure_periodic_rotations(
                 duration_minutes=45,
                 section_name=f"{sub.name} 3-Day Challenge",
                 actor=actor,
-                question_count=max(3, min(schedule.questions_per_subject + 2, 5)),
+                question_count=subject_q_count,
                 next_refresh_at=next_sub_refresh,
             )
             if sub_exam:
@@ -518,6 +727,31 @@ def ensure_periodic_rotations(
                     3,
                     sub_exam,
                 )
+                # Ensure all 3 exam tracks (JEE Main, JEE Advanced, NEET) have an active 3-day test with equal question count
+                for comp_track in ('JEE_MAIN', 'JEE_ADVANCED', 'NEET'):
+                    if comp_track == exam_track:
+                        continue
+                    comp_subs = list(subjects_for_exam_type(comp_track))
+                    if not comp_subs:
+                        continue
+                    comp_sub = comp_subs[(today.toordinal() // 3) % len(comp_subs)]
+                    comp_ch = comp_sub.chapters.filter(is_active=True).order_by('display_order', 'id').first()
+                    t_suffix = {'JEE_MAIN': 'JEEM', 'JEE_ADVANCED': 'JEEA', 'NEET': 'NEET'}[comp_track]
+                    t_label = {'JEE_MAIN': 'JEE Main', 'JEE_ADVANCED': 'JEE Advanced', 'NEET': 'NEET UG'}[comp_track]
+                    _build_periodic_exam_with_questions(
+                        code=f"SUB3D-{today:%Y%m%d}-{t_suffix}-{comp_sub.code}",
+                        title=f"3-Day {t_label} Subject Rotation: {comp_sub.name} ({today:%d %b %Y})",
+                        description=f"Auto-refreshed every 3 days ({t_label} {comp_sub.name}).",
+                        exam_type=comp_track,
+                        test_category=Examination.TestCategory.SUBJECT_WISE,
+                        subject=comp_sub,
+                        chapter=comp_ch,
+                        duration_minutes=45,
+                        section_name=f"{comp_sub.name} 3-Day Challenge",
+                        actor=actor,
+                        question_count=subject_q_count,
+                        next_refresh_at=next_sub_refresh,
+                    )
                 schedule.last_subject_run_date = today
                 schedule.save(update_fields=['last_subject_run_date', 'updated_at'])
                 AdminActivityLog.objects.create(
@@ -554,9 +788,10 @@ def ensure_periodic_rotations(
             ch = all_chapters[(today.toordinal() // 7) % len(all_chapters)]
             exam_track = Examination.ExamType.NEET if ch.subject.code in {'BOT', 'ZOO'} else Examination.ExamType.JEE_MAIN
             next_ch_refresh = next_local_midnight_after(today, 7)
+            chapter_q_count = max(1, int(getattr(schedule, 'chapter_exam_questions', CHAPTER_WISE_QUESTION_COUNT) or CHAPTER_WISE_QUESTION_COUNT))
             ch_exam = _build_periodic_exam_with_questions(
                 code=f"CHP7D-{today:%Y%m%d}-{ch.id}",
-                title=f"Weekly Chapter Test: {ch.name} ({today:%d %b})",
+                title=f"Weekly Chapter Test: {ch.name} ({today:%d %b %Y})",
                 description=f"Weekly (7-day) chapter-wise test focused on {ch.name} ({ch.subject.name}).",
                 exam_type=exam_track,
                 test_category=Examination.TestCategory.CHAPTER_WISE,
@@ -565,7 +800,7 @@ def ensure_periodic_rotations(
                 duration_minutes=30,
                 section_name=f"{ch.name} Weekly Drill",
                 actor=actor,
-                question_count=3,
+                question_count=chapter_q_count,
                 next_refresh_at=next_ch_refresh,
             )
             if ch_exam:
@@ -575,6 +810,34 @@ def ensure_periodic_rotations(
                     7,
                     ch_exam,
                 )
+                for comp_track in ('JEE_MAIN', 'JEE_ADVANCED', 'NEET'):
+                    if comp_track == exam_track:
+                        continue
+                    comp_subs = list(subjects_for_exam_type(comp_track))
+                    if not comp_subs:
+                        continue
+                    comp_chs = [
+                        c for c in all_chapters if c.subject_id in {s.id for s in comp_subs}
+                    ]
+                    if not comp_chs:
+                        continue
+                    comp_ch = comp_chs[(today.toordinal() // 7) % len(comp_chs)]
+                    t_suffix = {'JEE_MAIN': 'JEEM', 'JEE_ADVANCED': 'JEEA', 'NEET': 'NEET'}[comp_track]
+                    t_label = {'JEE_MAIN': 'JEE Main', 'JEE_ADVANCED': 'JEE Advanced', 'NEET': 'NEET UG'}[comp_track]
+                    _build_periodic_exam_with_questions(
+                        code=f"CHP7D-{today:%Y%m%d}-{t_suffix}-{comp_ch.id}",
+                        title=f"Weekly {t_label} Chapter Test: {comp_ch.name} ({today:%d %b %Y})",
+                        description=f"Weekly (7-day) {t_label} chapter test focused on {comp_ch.name}.",
+                        exam_type=comp_track,
+                        test_category=Examination.TestCategory.CHAPTER_WISE,
+                        subject=comp_ch.subject,
+                        chapter=comp_ch,
+                        duration_minutes=30,
+                        section_name=f"{comp_ch.name} Weekly Drill",
+                        actor=actor,
+                        question_count=chapter_q_count,
+                        next_refresh_at=next_ch_refresh,
+                    )
                 schedule.last_chapter_run_date = today
                 schedule.save(update_fields=['last_chapter_run_date', 'updated_at'])
                 AdminActivityLog.objects.create(
@@ -623,3 +886,234 @@ def get_periodic_refresh_context() -> dict:
         'chapter_refresh_iso': ch_refresh.isoformat(),
         'chapter_exam_id': ch_rot.examination_id if ch_rot else None,
     }
+
+
+def _generate_approved_questions_for_section(exam, sec, needed: int, admin_user) -> list[Question]:
+    """Generate and auto-approve up to `needed` questions for a section resize."""
+    if needed <= 0:
+        return []
+    actor = admin_user or exam.created_by or User.objects.filter(role=User.Role.ADMIN).order_by('id').first()
+    if not actor:
+        return []
+    ch = (
+        exam.chapter
+        if (exam.chapter_id and exam.chapter.subject_id == sec.subject_id)
+        else sec.subject.chapters.filter(is_active=True).order_by('display_order', 'id').first()
+    )
+    if not ch:
+        return []
+
+    generated: list[Question] = []
+    now = timezone.now()
+    remaining = needed
+    while remaining > 0:
+        batch_count = min(remaining, 10)
+        try:
+            _, gen_qs, _ = generate_and_queue_questions(
+                admin_user=actor,
+                exam_type=exam.exam_type,
+                subject=sec.subject,
+                chapter=ch,
+                topic=None,
+                difficulty=Question.Difficulty.MODERATE,
+                question_type=Question.QuestionType.SINGLE_MCQ,
+                count=batch_count,
+                positive_marks=Decimal('4.00'),
+                negative_marks=Decimal('1.00'),
+                skip_rate_limit=True,
+            )
+            if not gen_qs:
+                break
+            for q in gen_qs:
+                q.approval_status = Question.ApprovalStatus.APPROVED
+                q.approved_by = actor
+                q.approved_at = now
+                q.save(update_fields=['approval_status', 'approved_by', 'approved_at', 'updated_at'])
+            generated.extend(gen_qs[:remaining])
+            remaining -= len(gen_qs)
+        except Exception:
+            break
+    return generated
+
+
+def resize_examination_question_count(exam: Examination, target_count: int, admin_user=None) -> bool:
+    """
+    Increase or decrease the question count of an unattempted Examination cleanly,
+    keeping section distribution balanced and recalculating total_questions & total_marks.
+    Returns True if modified.
+    """
+    if exam.attempts.exists() or target_count <= 0:
+        return False
+
+    sections = list(exam.sections.select_related('subject').order_by('display_order', 'id'))
+    if not sections:
+        return False
+
+    with transaction.atomic():
+        if len(sections) == 1:
+            sec = sections[0]
+            current_eqs = list(sec.section_questions.order_by('question_number', 'id'))
+            if len(current_eqs) > target_count:
+                for eq in current_eqs[target_count:]:
+                    eq.delete()
+            elif len(current_eqs) < target_count:
+                needed = target_count - len(current_eqs)
+                used_ids = set(exam.exam_questions.values_list('question_id', flat=True))
+                qs_pool = Question.objects.filter(
+                    subject=sec.subject,
+                    approval_status=Question.ApprovalStatus.APPROVED,
+                    is_active=True,
+                ).exclude(pk__in=used_ids)
+                chosen: list[Question] = []
+                if exam.chapter_id:
+                    chosen.extend(
+                        list(
+                            qs_pool.filter(chapter_id=exam.chapter_id, exam_type__in=[exam.exam_type, 'BOTH', 'ALL'])
+                            .order_by('-created_at')[:needed]
+                        )
+                    )
+                    if len(chosen) < needed:
+                        chosen.extend(
+                            list(
+                                qs_pool.filter(chapter_id=exam.chapter_id)
+                                .exclude(pk__in=[q.id for q in chosen])
+                                .order_by('-created_at')[: needed - len(chosen)]
+                            )
+                        )
+                if len(chosen) < needed:
+                    chosen.extend(
+                        list(
+                            qs_pool.filter(exam_type__in=[exam.exam_type, 'BOTH', 'ALL'])
+                            .exclude(pk__in=[q.id for q in chosen])
+                            .order_by('-created_at')[: needed - len(chosen)]
+                        )
+                    )
+                if len(chosen) < needed:
+                    chosen.extend(
+                        list(qs_pool.exclude(pk__in=[q.id for q in chosen]).order_by('-created_at')[: needed - len(chosen)])
+                    )
+                if len(chosen) < needed:
+                    chosen.extend(_generate_approved_questions_for_section(exam, sec, needed - len(chosen), admin_user))
+
+                next_num = (exam.exam_questions.aggregate(m=Max('question_number'))['m'] or 0) + 1
+                for q in chosen[:needed]:
+                    if ExaminationQuestion.objects.filter(examination=exam, question=q).exists():
+                        continue
+                    ExaminationQuestion.objects.create(
+                        examination=exam,
+                        section=sec,
+                        question=q,
+                        question_number=next_num,
+                        positive_marks=Decimal('4.00'),
+                        negative_marks=Decimal('1.00'),
+                        partial_marking=sec.partial_marking,
+                    )
+                    next_num += 1
+        else:
+            sec_targets = _distribute_subject_question_counts(target_count, len(sections))
+            for sec, sec_target in zip(sections, sec_targets):
+                sec_eqs = list(sec.section_questions.order_by('question_number', 'id'))
+                if len(sec_eqs) > sec_target:
+                    for eq in sec_eqs[sec_target:]:
+                        eq.delete()
+                elif len(sec_eqs) < sec_target:
+                    needed = sec_target - len(sec_eqs)
+                    used_ids = set(exam.exam_questions.values_list('question_id', flat=True))
+                    qs_pool = Question.objects.filter(
+                        subject=sec.subject,
+                        approval_status=Question.ApprovalStatus.APPROVED,
+                        is_active=True,
+                    ).exclude(pk__in=used_ids)
+                    chosen = list(
+                        qs_pool.filter(exam_type__in=[exam.exam_type, 'BOTH', 'ALL']).order_by('-created_at')[:needed]
+                    )
+                    if len(chosen) < needed:
+                        chosen.extend(
+                            list(qs_pool.exclude(pk__in=[q.id for q in chosen]).order_by('-created_at')[: needed - len(chosen)])
+                        )
+                    if len(chosen) < needed:
+                        chosen.extend(_generate_approved_questions_for_section(exam, sec, needed - len(chosen), admin_user))
+
+                    next_num = (exam.exam_questions.aggregate(m=Max('question_number'))['m'] or 0) + 1
+                    for q in chosen[:needed]:
+                        if ExaminationQuestion.objects.filter(examination=exam, question=q).exists():
+                            continue
+                        ExaminationQuestion.objects.create(
+                            examination=exam,
+                            section=sec,
+                            question=q,
+                            question_number=next_num,
+                            positive_marks=Decimal('4.00'),
+                            negative_marks=Decimal('1.00'),
+                            partial_marking=sec.partial_marking,
+                        )
+                        next_num += 1
+
+        # Two-pass renumbering avoids UNIQUE(examination_id, question_number) collisions during shrink/grow
+        ordered_ids = list(
+            exam.exam_questions.order_by('section__display_order', 'question_number', 'id').values_list('id', flat=True)
+        )
+        offset = (exam.exam_questions.aggregate(m=Max('question_number'))['m'] or 0) + 1000
+        for idx, eq_id in enumerate(ordered_ids, start=1):
+            ExaminationQuestion.objects.filter(pk=eq_id).update(question_number=offset + idx)
+        for idx, eq_id in enumerate(ordered_ids, start=1):
+            ExaminationQuestion.objects.filter(pk=eq_id).update(question_number=idx)
+        exam.recalculate_totals()
+    return True
+
+
+def apply_section_question_counts_to_active_tests(schedule: DailyQuestionSchedule, admin_user=None) -> dict:
+    """
+    Immediately resize unattempted published/draft section tests across JEE Main, JEE Advanced, and NEET
+    to match the admin's configured question counts for Daily Long, Subject-Wise, and Chapter-Wise sections.
+    """
+    counts: dict = {
+        'daily': 0,
+        'subject': 0,
+        'chapter': 0,
+        'skipped_attempted': 0,
+        'shortfall': [],
+    }
+    active_statuses = [Examination.Status.PUBLISHED, Examination.Status.DRAFT]
+
+    daily_target = max(3, int(schedule.daily_exam_questions or 15))
+    for ex in Examination.objects.filter(
+        status__in=active_statuses,
+        is_active=True,
+        test_category=Examination.TestCategory.FULL_LENGTH,
+        code__startswith='DAILY-',
+    ):
+        if ex.attempts.exists():
+            counts['skipped_attempted'] += 1
+        elif resize_examination_question_count(ex, daily_target, admin_user=admin_user):
+            counts['daily'] += 1
+            if ex.total_questions < daily_target:
+                counts['shortfall'].append(f'{ex.code} ({ex.total_questions}/{daily_target})')
+
+    subject_target = max(1, int(schedule.subject_exam_questions or 10))
+    for ex in Examination.objects.filter(
+        status__in=active_statuses,
+        is_active=True,
+        test_category=Examination.TestCategory.SUBJECT_WISE,
+    ):
+        if ex.attempts.exists():
+            counts['skipped_attempted'] += 1
+        elif resize_examination_question_count(ex, subject_target, admin_user=admin_user):
+            counts['subject'] += 1
+            if ex.total_questions < subject_target:
+                counts['shortfall'].append(f'{ex.code} ({ex.total_questions}/{subject_target})')
+
+    chapter_target = max(1, int(schedule.chapter_exam_questions or 5))
+    for ex in Examination.objects.filter(
+        status__in=active_statuses,
+        is_active=True,
+        test_category=Examination.TestCategory.CHAPTER_WISE,
+    ):
+        if ex.attempts.exists():
+            counts['skipped_attempted'] += 1
+        elif resize_examination_question_count(ex, chapter_target, admin_user=admin_user):
+            counts['chapter'] += 1
+            if ex.total_questions < chapter_target:
+                counts['shortfall'].append(f'{ex.code} ({ex.total_questions}/{chapter_target})')
+
+    return counts

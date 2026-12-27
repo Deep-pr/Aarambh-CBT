@@ -17,7 +17,12 @@
                 <div class="ig-story-ring shrink-0">
                     <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-full overflow-hidden ring-2 ring-white bg-gradient-to-br {{ student_obj.avatar_gradient_class }} flex items-center justify-center text-white font-extrabold text-xl">
                         {% if student_obj.avatar %}
-                            <img src="{{ student_obj.avatar.url }}" alt="{{ student_obj.get_full_name|default:student_obj.username }}" class="w-full h-full object-cover">
+                            <img src="{{ student_obj.avatar.url }}" alt="{{ student_obj.get_full_name|default:student_obj.username }}"
+                                 data-avatar-preview-src="{{ student_obj.avatar.url }}"
+                                 data-avatar-preview-name="{{ student_obj.get_full_name|default:student_obj.username }}"
+                                 data-avatar-preview-role="{{ student_obj.display_subtitle }}"
+                                 title="Click to view profile photo"
+                                 class="w-full h-full object-cover cursor-pointer">
                         {% else %}
                             {{ student_obj.initials }}
                         {% endif %}
@@ -46,6 +51,15 @@
             </div>
 
             <div class="flex flex-wrap gap-2">
+                {% if student_obj.avatar %}
+                    <button type="button"
+                            data-avatar-preview-src="{{ student_obj.avatar.url }}"
+                            data-avatar-preview-name="{{ student_obj.get_full_name|default:student_obj.username }}"
+                            data-avatar-preview-role="{{ student_obj.display_subtitle }}"
+                            class="btn-secondary btn-press px-3.5 py-2 text-xs font-semibold">
+                        View Photo
+                    </button>
+                {% endif %}
                 {% if not student_obj.is_email_verified %}
                     <form action="{% url 'administrators:student_verify_email' student_obj.id %}" method="post">
                         {% csrf_token %}

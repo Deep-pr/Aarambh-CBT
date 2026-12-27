@@ -14,7 +14,7 @@ from examinations.models import Examination, ExaminationAttempt
 from ai_engine.providers import AIProviderError, invoke_ai_provider
 from ai_engine.service import RateLimitExceededError, generate_and_queue_questions
 from ai_engine.validator import sanitize_svg, validate_generated_question
-from questions.models import Chapter, Question, Subject
+from questions.models import Chapter, Question, QuestionOption, Subject
 
 
 @override_settings(AI_PROVIDER='mock')
@@ -142,6 +142,11 @@ class AIEngineValidationTests(TestCase):
         run2.daily_exam.refresh_from_db()
         self.assertEqual(run2.daily_exam.status, 'PUBLISHED')
         self.assertEqual(run2.daily_exam.total_questions, 2)
+        # Companion daily test for the other configured track (JEE_MAIN & JEE_ADVANCED) is also published
+        self.assertEqual(
+            Examination.objects.filter(code__startswith=f'DAILY-{day2:%Y%m%d}', status='PUBLISHED').count(),
+            2,
+        )
 
     def test_sanitize_svg_strips_dangerous_tags_and_handlers(self):
         dirty = (
@@ -236,14 +241,14 @@ class AIEngineValidationTests(TestCase):
         self.assertEqual(sub_rot1.examination.status, Examination.Status.ARCHIVED)
         self.assertTrue(ExaminationAttempt.objects.filter(pk=attempt.pk).exists())
 
-        # At +7 days: Weekly chapter rotates & archives previous chapter test
+        # At +7 days: Weekly chapter rotates and deletes unattempted previous weekly chapter test
+        chp_exam1_id = chp_rot1.examination_id
         rot_day7 = ensure_periodic_rotations(target_date=day0 + timedelta(days=7), admin_user=self.admin)
         chp_rot2 = rot_day7['WEEKLY']
         self.assertNotEqual(chp_rot2.pk, chp_rot1.pk)
-        chp_rot1.refresh_from_db()
-        chp_rot1.examination.refresh_from_db()
-        self.assertFalse(chp_rot1.is_current)
-        self.assertEqual(chp_rot1.examination.status, Examination.Status.ARCHIVED)
+        self.assertFalse(Examination.objects.filter(pk=chp_exam1_id).exists())
+        self.assertIn(f"{(day0 + timedelta(days=7)):%d %b %Y}", chp_rot2.examination.title)
+        self.assertIn(f"{(day0 + timedelta(days=3)):%d %b %Y}", sub_rot2.examination.title)
 
         # Refresh context returns valid future ISO strings for all 3 cadences even if an existing rotation timestamp is stale
         PeriodicTestRotation.objects.filter(pk=sub_rot2.pk).update(next_refresh_at=timezone.now() - timedelta(hours=2))
@@ -254,6 +259,104 @@ class AIEngineValidationTests(TestCase):
         self.assertGreater(ctx['subject_refresh_at'], timezone.now())
         self.assertEqual(PeriodicTestRotation.objects.filter(is_current=True, cadence='THREE_DAY').count(), 1)
         self.assertEqual(PeriodicTestRotation.objects.filter(is_current=True, cadence='WEEKLY').count(), 1)
+
+    def test_uniform_question_counts_and_marks_across_jee_main_advanced_and_neet(self):
+        phy, _ = Subject.objects.get_or_create(code='PHY', defaults={'name': 'Physics', 'display_order': 1})
+        chm, _ = Subject.objects.get_or_create(code='CHM', defaults={'name': 'Chemistry', 'display_order': 2})
+        mat, _ = Subject.objects.get_or_create(code='MAT', defaults={'name': 'Mathematics', 'display_order': 3})
+        bot, _ = Subject.objects.get_or_create(code='BOT', defaults={'name': 'Botany', 'display_order': 4})
+        zoo, _ = Subject.objects.get_or_create(code='ZOO', defaults={'name': 'Zoology', 'display_order': 5})
+        for sub in (phy, chm, mat, bot, zoo):
+            ch, _ = Chapter.objects.get_or_create(subject=sub, name=f'{sub.name} Core')
+            for i in range(12):
+                q = Question.objects.create(
+                    exam_type=Question.ExamType.ALL,
+                    subject=sub,
+                    chapter=ch,
+                    question_type=Question.QuestionType.SINGLE_MCQ,
+                    difficulty=Question.Difficulty.MODERATE,
+                    statement=f'{sub.code} uniform bank Q{i + 1}',
+                    correct_answer={'option': 'A'},
+                    explanation='Standard',
+                    approval_status=Question.ApprovalStatus.APPROVED,
+                    created_by=self.admin,
+                )
+                QuestionOption.objects.create(question=q, label='A', text='1', is_correct=True, display_order=1)
+                QuestionOption.objects.create(question=q, label='B', text='2', is_correct=False, display_order=2)
+                QuestionOption.objects.create(question=q, label='C', text='3', is_correct=False, display_order=3)
+                QuestionOption.objects.create(question=q, label='D', text='4', is_correct=False, display_order=4)
+
+        schedule = DailyQuestionSchedule.get_solo()
+        schedule.is_enabled = True
+        schedule.exam_rotation = DailyQuestionSchedule.ExamRotation.ALL
+        schedule.questions_per_subject = 5
+        schedule.auto_publish_daily_test = True
+        schedule.save()
+
+        today = timezone.localdate()
+        ensure_daily_questions_for_today(target_date=today, admin_user=self.admin)
+        ensure_periodic_rotations(target_date=today, force=True, admin_user=self.admin)
+
+        daily_exams = Examination.objects.filter(code__startswith=f'DAILY-{today:%Y%m%d}', status='PUBLISHED')
+        self.assertEqual(set(daily_exams.values_list('exam_type', flat=True)), {'JEE_MAIN', 'JEE_ADVANCED', 'NEET'})
+        for ex in daily_exams:
+            self.assertEqual(ex.total_questions, 15, ex.code)
+            self.assertEqual(float(ex.total_marks), 60.0, ex.code)
+
+        sub_exams = Examination.objects.filter(code__startswith=f'SUB3D-{today:%Y%m%d}', status='PUBLISHED')
+        self.assertEqual(set(sub_exams.values_list('exam_type', flat=True)), {'JEE_MAIN', 'JEE_ADVANCED', 'NEET'})
+        for ex in sub_exams:
+            self.assertEqual(ex.total_questions, 10, ex.code)
+            self.assertEqual(float(ex.total_marks), 40.0, ex.code)
+
+        chp_exams = Examination.objects.filter(code__startswith=f'CHP7D-{today:%Y%m%d}', status='PUBLISHED')
+        self.assertEqual(set(chp_exams.values_list('exam_type', flat=True)), {'JEE_MAIN', 'JEE_ADVANCED', 'NEET'})
+        for ex in chp_exams:
+            self.assertEqual(ex.total_questions, 5, ex.code)
+            self.assertEqual(float(ex.total_marks), 20.0, ex.code)
+
+        # Admin can decrease & increase question counts per section from Admin Console and resize active tests live
+        from django.test import Client
+        from django.urls import reverse
+
+        admin_client = Client()
+        admin_client.force_login(self.admin)
+        dec_resp = admin_client.post(reverse('administrators:daily_schedule'), {
+            'is_enabled': 'on',
+            'exam_rotation': DailyQuestionSchedule.ExamRotation.ALL,
+            'questions_per_subject': 5,
+            'daily_exam_questions': 9,
+            'subject_exam_questions': 6,
+            'chapter_exam_questions': 3,
+            'auto_create_daily_draft_exam': 'on',
+            'auto_publish_daily_test': 'on',
+        })
+        self.assertRedirects(dec_resp, reverse('administrators:daily_schedule'))
+        for ex in Examination.objects.filter(code__startswith=f'DAILY-{today:%Y%m%d}', status='PUBLISHED'):
+            self.assertEqual(ex.total_questions, 9, ex.code)
+            self.assertEqual(float(ex.total_marks), 36.0, ex.code)
+        for ex in Examination.objects.filter(code__startswith=f'SUB3D-{today:%Y%m%d}', status='PUBLISHED'):
+            self.assertEqual(ex.total_questions, 6, ex.code)
+        for ex in Examination.objects.filter(code__startswith=f'CHP7D-{today:%Y%m%d}', status='PUBLISHED'):
+            self.assertEqual(ex.total_questions, 3, ex.code)
+
+        inc_resp = admin_client.post(reverse('administrators:daily_schedule'), {
+            'is_enabled': 'on',
+            'exam_rotation': DailyQuestionSchedule.ExamRotation.ALL,
+            'questions_per_subject': 5,
+            'daily_exam_questions': 12,
+            'subject_exam_questions': 8,
+            'chapter_exam_questions': 4,
+            'auto_create_daily_draft_exam': 'on',
+            'auto_publish_daily_test': 'on',
+        })
+        self.assertRedirects(inc_resp, reverse('administrators:daily_schedule'))
+        for ex in Examination.objects.filter(code__startswith=f'DAILY-{today:%Y%m%d}', status='PUBLISHED'):
+            self.assertEqual(ex.total_questions, 12, ex.code)
+        for ex in Examination.objects.filter(code__startswith=f'SUB3D-{today:%Y%m%d}', status='PUBLISHED'):
+            self.assertEqual(ex.total_questions, 8, ex.code)
+        for ex in Examination.objects.filter(code__startswith=f'CHP7D-{today:%Y%m%d}', status='PUBLISHED'):
+            self.assertEqual(ex.total_questions, 4, ex.code)
 
     def test_clean_ai_text_strips_html_tags_and_literal_newlines_preserving_latex(self):
         from ai_engine.validator import clean_ai_text
@@ -267,3 +370,22 @@ class AIEngineValidationTests(TestCase):
         self.assertIn('$x < y$', cleaned)
         self.assertIn(r'$\nu = 5$.', cleaned)
         self.assertIn('\n1. Next line', cleaned)
+
+    def test_ensure_math_delimiters_wraps_raw_latex_and_promotes_displaystyle(self):
+        from ai_engine.validator import clean_ai_text
+        from questions.math_utils import ensure_math_delimiters
+
+        raw_solenoid = (
+            r'\frac{\mu_0 N I}{2L} \left[ \frac{z + L/2}{\sqrt{R^2 + (z + L/2)^2}} '
+            r'- \frac{z - L/2}{\sqrt{R^2 + (z - L/2)^2}} \right]'
+        )
+        cleaned = clean_ai_text(raw_solenoid)
+        self.assertTrue(cleaned.startswith('$') and cleaned.endswith('$'))
+
+        refined = ensure_math_delimiters(raw_solenoid, option_display=True)
+        self.assertTrue(refined.startswith(r'$\displaystyle '))
+        self.assertTrue(refined.endswith('$'))
+
+        # Already-delimited prose keeps prose outside math spans intact
+        mixed = ensure_math_delimiters(r'The field is $\frac{\mu_0 I}{2R}$ at the center.', option_display=True)
+        self.assertEqual(mixed, r'The field is $\displaystyle \frac{\mu_0 I}{2R}$ at the center.')

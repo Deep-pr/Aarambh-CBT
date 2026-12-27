@@ -2,6 +2,7 @@ from datetime import timedelta
 import random
 from django.db import transaction
 from django.utils import timezone
+from questions.math_utils import ensure_math_delimiters
 from scoring.engine import evaluate_attempt
 from .models import Examination, ExaminationAttempt, StudentAnswer
 
@@ -137,11 +138,19 @@ def serialize_exam_for_student(attempt: ExaminationAttempt) -> dict:
         safe_options = [
             {
                 'label': opt.label,
-                'text': opt.text,
+                'text': ensure_math_delimiters(opt.text, option_display=True),
                 'image_url': opt.image.url if opt.image else None,
             }
             for opt in q.options.all().order_by('display_order', 'label')
         ]
+        raw_match = q.match_columns_json or {}
+        if isinstance(raw_match, dict) and (raw_match.get('column_a') or raw_match.get('column_b')):
+            match_cols = {
+                'column_a': [ensure_math_delimiters(item, option_display=True) for item in (raw_match.get('column_a') or [])],
+                'column_b': [ensure_math_delimiters(item, option_display=True) for item in (raw_match.get('column_b') or [])],
+            }
+        else:
+            match_cols = raw_match
         serialized_questions.append({
             'exam_question_id': eq.id,
             'question_number': eq.question_number,
@@ -154,11 +163,11 @@ def serialize_exam_for_student(attempt: ExaminationAttempt) -> dict:
             'positive_marks': float(eq.positive_marks),
             'negative_marks': float(eq.negative_marks),
             'partial_marking': eq.partial_marking,
-            'comprehension_passage': q.comprehension_passage,
-            'statement': q.statement,
+            'comprehension_passage': ensure_math_delimiters(q.comprehension_passage),
+            'statement': ensure_math_delimiters(q.statement),
             'image_url': q.image.url if q.image else None,
             'diagram_svg': q.diagram_svg or '',
-            'match_columns': q.match_columns_json or {},
+            'match_columns': match_cols,
             'options': safe_options,
             'response': {
                 'selected_options': ans.selected_options if ans else [],

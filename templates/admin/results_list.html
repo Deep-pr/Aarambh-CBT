@@ -10,6 +10,26 @@
 
 {% block portal_content %}
 <div class="space-y-6 animate-fade-up">
+    <!-- Results Summary Strip -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="saas-card p-4">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Evaluated Results</div>
+            <div class="text-2xl font-extrabold font-mono text-navy-900 mt-1">{{ summary_stats.total }}</div>
+        </div>
+        <div class="saas-card p-4">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Released to Students</div>
+            <div class="text-2xl font-extrabold font-mono text-emerald-700 mt-1">{{ summary_stats.released }}</div>
+        </div>
+        <div class="saas-card p-4">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Pending Release</div>
+            <div class="text-2xl font-extrabold font-mono text-amber-700 mt-1">{{ summary_stats.hidden }}</div>
+        </div>
+        <div class="saas-card p-4">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Average Accuracy</div>
+            <div class="text-2xl font-extrabold font-mono text-blue-600 mt-1">{{ summary_stats.avg_accuracy }}%</div>
+        </div>
+    </div>
+
     <form method="get" class="saas-card p-4 grid sm:grid-cols-2 lg:grid-cols-7 gap-3 items-end">
         <div class="lg:col-span-2">
             <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Student</label>

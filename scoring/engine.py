@@ -485,11 +485,21 @@ def process_due_auto_releases() -> int:
     released_count = 0
     with transaction.atomic():
         for exam in due_exams:
+            publisher = exam.results_published_by or exam.created_by
             exam.results_published_to_students = True
-            exam.save(update_fields=['results_published_to_students', 'updated_at'])
+            exam.results_published_by = publisher
+            exam.save(update_fields=['results_published_to_students', 'results_published_by', 'updated_at'])
             ExaminationResult.objects.filter(examination=exam, is_released_to_student=False).update(
                 is_released_to_student=True,
                 released_at=now,
+                released_by=publisher,
+            )
+            from students.notifications import notify_results_released
+            notify_results_released(
+                ExaminationResult.objects.filter(examination=exam).select_related(
+                    'student', 'examination', 'released_by'
+                ),
+                publisher=publisher,
             )
             released_count += 1
     return released_count
@@ -533,6 +543,7 @@ def get_student_released_rank_summary(student) -> dict:
         'overall_entry': overall_entry,
         'overall_total': len(overall_standings),
         'top_overall': overall_standings[:3],
+        'overall_standings': overall_standings,
         'exam_ranks': exam_ranks,
         'best_exam_rank': best_exam_rank,
     }

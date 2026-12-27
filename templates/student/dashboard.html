@@ -16,10 +16,21 @@
     <!-- Clean Executive Candidate Strip -->
     <div class="hero-navy-mesh rounded-xl border border-white/10 p-6 text-white flex flex-col lg:flex-row lg:items-center justify-between gap-6 animate-fade-up">
         <div class="flex items-start sm:items-center gap-4">
-            <a href="{% url 'students:profile' %}" title="Update profile photo" class="shrink-0 group relative">
-                {% include 'includes/user_avatar_badge.html' with avatar_user=user size_classes='w-14 h-14 text-base' %}
-                <span class="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-blue-600 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-navy-900 group-hover:scale-110 transition-transform">+</span>
-            </a>
+            <div class="flex flex-col items-center gap-1.5 shrink-0">
+                <a href="{% url 'students:profile' %}" title="Update profile photo" class="group relative">
+                    {% include 'includes/user_avatar_badge.html' with avatar_user=user size_classes='w-14 h-14 text-base' %}
+                    <span class="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-blue-600 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-navy-900 group-hover:scale-110 transition-transform">+</span>
+                </a>
+                {% if user.avatar %}
+                    <button type="button"
+                            data-avatar-preview-src="{{ user.avatar.url }}"
+                            data-avatar-preview-name="{{ user.get_full_name|default:user.username }}"
+                            data-avatar-preview-role="{{ user.display_subtitle }}"
+                            class="text-[10px] font-semibold text-sky-200 hover:text-white underline">
+                        View Photo
+                    </button>
+                {% endif %}
+            </div>
             <div class="space-y-1">
                 <div class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-[11px] font-semibold text-sky-200">
                     <span class="live-dot"></span>
@@ -93,6 +104,26 @@
                             <div class="text-xs text-slate-600 mt-1">
                                 Accuracy: <strong class="text-slate-900">{{ res.accuracy_percentage }}%</strong> &bull; Correct: {{ res.correct_count }}
                             </div>
+                            {% if res.publisher_admin %}
+                                <div class="mt-3 pt-2.5 border-t border-slate-200/80 flex items-center justify-between gap-2 text-[11px] text-slate-600">
+                                    <div class="flex items-center gap-2 min-w-0">
+                                        {% include 'includes/user_avatar_badge.html' with avatar_user=res.publisher_admin size_classes='w-6 h-6 text-[9px]' %}
+                                        <div class="min-w-0">
+                                            <span class="text-slate-400">Published by</span>
+                                            <strong class="text-navy-900 truncate block leading-tight">{{ res.publisher_admin.get_full_name|default:res.publisher_admin.username }}</strong>
+                                        </div>
+                                    </div>
+                                    {% if res.publisher_admin.avatar %}
+                                        <button type="button"
+                                                data-avatar-preview-src="{{ res.publisher_admin.avatar.url }}"
+                                                data-avatar-preview-name="{{ res.publisher_admin.get_full_name|default:res.publisher_admin.username }}"
+                                                data-avatar-preview-role="{{ res.publisher_admin.display_subtitle }}"
+                                                class="shrink-0 text-[10px] font-semibold text-blue-600 hover:underline">
+                                            View Photo
+                                        </button>
+                                    {% endif %}
+                                </div>
+                            {% endif %}
                         </div>
                         <a href="{% url 'students:result_detail' res.attempt_id %}" class="btn-primary py-2 px-3 text-xs">
                             View Full Scorecard
@@ -122,60 +153,103 @@
         </div>
 
         {% if rank_summary.overall_entry or rank_summary.exam_ranks %}
-            <div class="p-5 grid lg:grid-cols-12 gap-5 items-start">
-                <div class="lg:col-span-5 grid grid-cols-2 gap-3">
-                    <div class="p-4 rounded-lg bg-navy-900 text-white col-span-2 flex items-center justify-between">
-                        <div>
-                            <div class="text-[11px] uppercase tracking-wider text-sky-300 font-semibold">Overall Released Rank</div>
-                            <div class="text-3xl font-extrabold font-mono mt-0.5">
-                                {% if rank_summary.overall_entry %}
-                                    #{{ rank_summary.overall_entry.rank }}
-                                    <span class="text-sm font-normal text-slate-300">/ {{ rank_summary.overall_total }}</span>
-                                {% else %}
-                                    —
-                                {% endif %}
+            <div class="p-5 space-y-5">
+                <div class="grid lg:grid-cols-12 gap-5 items-start">
+                    <div class="lg:col-span-5 grid grid-cols-2 gap-3">
+                        <div class="p-4 rounded-lg bg-navy-900 text-white col-span-2 flex items-center justify-between">
+                            <div>
+                                <div class="text-[11px] uppercase tracking-wider text-sky-300 font-semibold">Overall Released Rank</div>
+                                <div class="text-3xl font-extrabold font-mono mt-0.5">
+                                    {% if rank_summary.overall_entry %}
+                                        #{{ rank_summary.overall_entry.rank }}
+                                        <span class="text-sm font-normal text-slate-300">/ {{ rank_summary.overall_total }}</span>
+                                    {% else %}
+                                        —
+                                    {% endif %}
+                                </div>
+                            </div>
+                            <div class="text-right">
+                                <div class="text-[11px] text-slate-300">Total Score</div>
+                                <div class="text-xl font-bold text-amber-300 font-mono">
+                                    {% if rank_summary.overall_entry %}{{ rank_summary.overall_entry.total_marks }} <span class="text-xs font-normal text-slate-300">/ {{ rank_summary.overall_entry.max_marks }}</span>{% else %}—{% endif %}
+                                </div>
                             </div>
                         </div>
-                        <div class="text-right">
-                            <div class="text-[11px] text-slate-300">Percentile</div>
-                            <div class="text-xl font-bold text-emerald-300 font-mono">
-                                {% if rank_summary.overall_entry %}{{ rank_summary.overall_entry.percentile }}%{% else %}—{% endif %}
+                        <div class="p-3.5 rounded-lg bg-[#F8FAFC] border border-slate-200">
+                            <div class="text-[11px] text-slate-500 font-semibold">Best Exam Rank</div>
+                            <div class="text-xl font-extrabold text-navy-900 font-mono mt-0.5">
+                                {% if rank_summary.best_exam_rank %}#{{ rank_summary.best_exam_rank }}{% else %}—{% endif %}
+                            </div>
+                        </div>
+                        <div class="p-3.5 rounded-lg bg-[#F8FAFC] border border-slate-200">
+                            <div class="text-[11px] text-slate-500 font-semibold">Percentile &amp; Accuracy</div>
+                            <div class="text-lg font-extrabold text-emerald-700 font-mono mt-0.5">
+                                {% if rank_summary.overall_entry %}{{ rank_summary.overall_entry.percentile }}% &bull; {{ rank_summary.overall_entry.accuracy }}%{% else %}—{% endif %}
                             </div>
                         </div>
                     </div>
-                    <div class="p-3.5 rounded-lg bg-[#F8FAFC] border border-slate-200">
-                        <div class="text-[11px] text-slate-500 font-semibold">Best Exam Rank</div>
-                        <div class="text-xl font-extrabold text-navy-900 font-mono mt-0.5">
-                            {% if rank_summary.best_exam_rank %}#{{ rank_summary.best_exam_rank }}{% else %}—{% endif %}
-                        </div>
-                    </div>
-                    <div class="p-3.5 rounded-lg bg-[#F8FAFC] border border-slate-200">
-                        <div class="text-[11px] text-slate-500 font-semibold">Released Accuracy</div>
-                        <div class="text-xl font-extrabold text-emerald-700 font-mono mt-0.5">
-                            {% if rank_summary.overall_entry %}{{ rank_summary.overall_entry.accuracy }}%{% else %}—{% endif %}
+
+                    <div class="lg:col-span-7 space-y-2.5">
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Released Exam-Wise Ranks</div>
+                        <div class="divide-y divide-slate-200 border border-slate-200 rounded-lg overflow-hidden bg-white">
+                            {% for er in rank_summary.exam_ranks %}
+                                <div class="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                    <div>
+                                        <div class="font-semibold text-navy-900">{{ er.exam.title }}</div>
+                                        <div class="text-[11px] text-slate-500">Score: <strong>{{ er.total_marks }}/{{ er.max_marks }}</strong> &bull; Accuracy {{ er.accuracy }}%</div>
+                                    </div>
+                                    <div class="flex items-center gap-2.5">
+                                        <span class="px-2.5 py-0.5 rounded-md bg-amber-50 border border-amber-200 font-bold text-navy-900">
+                                            Rank #{{ er.rank }} of {{ er.total_competitors }} ({{ er.percentile }}%ile)
+                                        </span>
+                                        <a href="{% url 'students:result_detail' er.attempt_id %}" class="font-semibold text-blue-600 hover:underline">Scorecard</a>
+                                    </div>
+                                </div>
+                            {% endfor %}
                         </div>
                     </div>
                 </div>
 
-                <div class="lg:col-span-7 space-y-2.5">
-                    <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Released Exam-Wise Ranks</div>
-                    <div class="divide-y divide-slate-200 border border-slate-200 rounded-lg overflow-hidden bg-white">
-                        {% for er in rank_summary.exam_ranks %}
-                            <div class="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                                <div>
-                                    <div class="font-semibold text-navy-900">{{ er.exam.title }}</div>
-                                    <div class="text-[11px] text-slate-500">Score: <strong>{{ er.total_marks }}/{{ er.max_marks }}</strong> &bull; Accuracy {{ er.accuracy }}%</div>
-                                </div>
-                                <div class="flex items-center gap-2.5">
-                                    <span class="px-2.5 py-0.5 rounded-md bg-amber-50 border border-amber-200 font-bold text-navy-900">
-                                        Rank #{{ er.rank }} of {{ er.total_competitors }} ({{ er.percentile }}%ile)
-                                    </span>
-                                    <a href="{% url 'students:result_detail' er.attempt_id %}" class="font-semibold text-blue-600 hover:underline">Scorecard</a>
-                                </div>
-                            </div>
-                        {% endfor %}
+                {% if rank_summary.overall_standings %}
+                    <div class="border border-slate-200 rounded-lg overflow-hidden bg-white">
+                        <div class="px-4 py-2.5 bg-[#F8FAFC] border-b border-slate-200 flex items-center justify-between text-xs">
+                            <span class="font-bold text-navy-900">Total Students Competition Score (All Released Tests)</span>
+                            <span class="font-mono text-slate-500">{{ rank_summary.overall_total }} Student{{ rank_summary.overall_total|pluralize }}</span>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-xs text-left table-pro">
+                                <thead>
+                                    <tr>
+                                        <th class="px-4 py-2">Rank</th>
+                                        <th class="px-4 py-2">Student</th>
+                                        <th class="px-4 py-2">Tests</th>
+                                        <th class="px-4 py-2">Total Score</th>
+                                        <th class="px-4 py-2 text-right">Accuracy</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-200">
+                                    {% for row in rank_summary.overall_standings|slice:":10" %}
+                                        <tr class="{% if row.student_id == user.id %}bg-blue-50/70 font-semibold{% endif %}">
+                                            <td class="px-4 py-2 font-mono font-bold text-navy-900">#{{ row.rank }}</td>
+                                            <td class="px-4 py-2 text-navy-900">
+                                                <div class="flex items-center gap-2">
+                                                    {% include 'includes/user_avatar_badge.html' with avatar_user=row.student size_classes='w-6 h-6 text-[9px]' %}
+                                                    <span>{{ row.student.get_full_name|default:row.student.username }}</span>
+                                                    {% if row.student_id == user.id %}
+                                                        <span class="px-1.5 py-0.5 rounded bg-navy-900 text-white text-[9px] font-bold">YOU</span>
+                                                    {% endif %}
+                                                </div>
+                                            </td>
+                                            <td class="px-4 py-2 font-mono text-slate-600">{{ row.exams_count }}</td>
+                                            <td class="px-4 py-2 font-mono font-bold text-navy-900">{{ row.total_marks }} / {{ row.max_marks }}</td>
+                                            <td class="px-4 py-2 text-right font-mono text-emerald-700">{{ row.accuracy }}%</td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
-                </div>
+                {% endif %}
             </div>
         {% else %}
             <div class="p-5 flex flex-wrap items-center justify-between gap-4 text-xs">
@@ -189,31 +263,90 @@
         {% endif %}
     </section>
 
-    <!-- Quick Access Track & Subject Bar -->
-    <div class="saas-card p-3.5 flex flex-wrap items-center gap-2 text-xs">
-        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-2">Quick Access:</span>
-        <a href="?exam_type=JEE_MAIN" class="px-3 py-1.5 rounded-lg border {% if active_filters.exam_type == 'JEE_MAIN' %}bg-[#315EFB] text-white border-[#315EFB]{% else %}bg-[#F7F9FC] border-slate-200 text-navy-900 hover:border-blue-400{% endif %} font-semibold transition-colors">
-            JEE Main ({{ jee_main_tests|length }})
-        </a>
-        <a href="?exam_type=JEE_ADVANCED" class="px-3 py-1.5 rounded-lg border {% if active_filters.exam_type == 'JEE_ADVANCED' %}bg-[#635BFF] text-white border-[#635BFF]{% else %}bg-[#F7F9FC] border-slate-200 text-navy-900 hover:border-indigo-400{% endif %} font-semibold transition-colors">
-            JEE Advanced ({{ jee_advanced_tests|length }})
-        </a>
-        <a href="?exam_type=NEET" class="px-3 py-1.5 rounded-lg border {% if active_filters.exam_type == 'NEET' %}bg-emerald-600 text-white border-emerald-600{% else %}bg-[#F7F9FC] border-slate-200 text-navy-900 hover:border-emerald-400{% endif %} font-semibold transition-colors">
-            NEET UG ({{ neet_tests|length }})
-        </a>
-        {% for sub in subjects %}
-            <a href="?subject={{ sub.slug }}" class="px-3 py-1.5 rounded-lg border {% if active_filters.subject == sub.slug %}bg-navy-900 text-white border-navy-900{% else %}bg-white border-slate-200 text-slate-700 hover:border-slate-400{% endif %} font-medium transition-colors">
-                {{ sub.name }}
+    <!-- Quick Access Track, Subject & Integrated Filter Bar -->
+    <section id="quick-access-bar" class="saas-card p-4 space-y-3.5">
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-1.5">Quick Access:</span>
+            <a href="{% url 'students:jee_main' %}"
+               class="px-3 py-1.5 rounded-lg border bg-[#F7F9FC] border-slate-200 text-navy-900 hover:border-blue-400 font-semibold transition-colors">
+                JEE Main ({{ jee_main_tests|length }})
             </a>
-        {% endfor %}
-        {% if active_filters.exam_type or active_filters.subject or active_filters.chapter or active_filters.category %}
-            <a href="{% url 'students:dashboard' %}" class="ml-auto px-3 py-1.5 rounded-lg text-xs font-semibold text-blue-600 hover:underline">Clear All</a>
-        {% endif %}
-    </div>
+            <a href="{% url 'students:jee_advanced' %}"
+               class="px-3 py-1.5 rounded-lg border bg-[#F7F9FC] border-slate-200 text-navy-900 hover:border-indigo-400 font-semibold transition-colors">
+                JEE Advanced ({{ jee_advanced_tests|length }})
+            </a>
+            <a href="{% url 'students:neet' %}"
+               class="px-3 py-1.5 rounded-lg border bg-[#F7F9FC] border-slate-200 text-navy-900 hover:border-emerald-400 font-semibold transition-colors">
+                NEET UG ({{ neet_tests|length }})
+            </a>
+            {% for sub in subjects %}
+                <a href="?subject={{ sub.slug }}{% if active_filters.exam_type %}&exam_type={{ active_filters.exam_type }}{% endif %}{% if active_filters.category %}&category={{ active_filters.category }}{% endif %}"
+                   class="px-3 py-1.5 rounded-lg border {% if active_filters.subject == sub.slug %}bg-navy-900 text-white border-navy-900{% else %}bg-white border-slate-200 text-slate-700 hover:border-slate-400{% endif %} font-medium transition-colors">
+                    {{ sub.name }}
+                </a>
+            {% endfor %}
+            <div class="ml-auto flex items-center gap-2">
+                <button type="button" id="btn-toggle-quick-filters" aria-expanded="false"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-navy-900 font-semibold transition-colors">
+                    <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/></svg>
+                    <span>Filters</span>
+                    {% if active_filters.exam_type or active_filters.subject or active_filters.chapter or active_filters.category %}
+                        <span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
+                    {% endif %}
+                </button>
+                {% if active_filters.exam_type or active_filters.subject or active_filters.chapter or active_filters.category %}
+                    <a href="{% url 'students:dashboard' %}" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-blue-600 hover:underline">Clear All</a>
+                {% endif %}
+            </div>
+        </div>
+
+        <form id="quick-access-filter-form" method="get" class="hidden pt-3 border-t border-slate-100 grid sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+            <div>
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Exam Track</label>
+                <select name="exam_type" class="platform-input">
+                    <option value="">All (JEE Main, Advanced &amp; NEET)</option>
+                    <option value="JEE_MAIN" {% if active_filters.exam_type == 'JEE_MAIN' %}selected{% endif %}>JEE Main</option>
+                    <option value="JEE_ADVANCED" {% if active_filters.exam_type == 'JEE_ADVANCED' %}selected{% endif %}>JEE Advanced</option>
+                    <option value="NEET" {% if active_filters.exam_type == 'NEET' %}selected{% endif %}>NEET UG</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Subject</label>
+                <select id="quick-filter-subject" name="subject" class="platform-input">
+                    <option value="">All Subjects</option>
+                    {% for sub in subjects %}
+                        <option value="{{ sub.slug }}" {% if active_filters.subject == sub.slug %}selected{% endif %}>{{ sub.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Chapter</label>
+                <select id="quick-filter-chapter" name="chapter" class="platform-input">
+                    <option value="">All Chapters</option>
+                    {% for ch in chapters %}
+                        <option value="{{ ch.id }}" data-subject-slug="{{ ch.subject.slug }}" {% if active_filters.chapter == ch.id|stringformat:'s' %}selected{% endif %}>{{ ch.subject.code }}: {{ ch.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Test Format</label>
+                <select name="category" class="platform-input">
+                    <option value="">All Formats</option>
+                    <option value="FULL_LENGTH" {% if active_filters.category == 'FULL_LENGTH' %}selected{% endif %}>Full-Length Mock Tests</option>
+                    <option value="SUBJECT_WISE" {% if active_filters.category == 'SUBJECT_WISE' %}selected{% endif %}>Subject-Wise Tests</option>
+                    <option value="CHAPTER_WISE" {% if active_filters.category == 'CHAPTER_WISE' %}selected{% endif %}>Chapter-Wise Practice</option>
+                </select>
+            </div>
+            <div class="flex gap-2">
+                <button type="submit" class="flex-1 btn-primary py-2 px-4 text-xs">Apply Filter</button>
+                <a href="{% url 'students:dashboard' %}" class="btn-secondary py-2 px-3 text-xs">Reset</a>
+            </div>
+        </form>
+    </section>
 
     <!-- Quick Test Format Cards -->
     <div class="grid sm:grid-cols-3 gap-4 animate-fade-up stagger-1">
-        <a href="?category=FULL_LENGTH#section-daily-tests" class="saas-card card-hover p-5 hover:border-blue-600 group {% if active_filters.category == 'FULL_LENGTH' %}border-navy-900 ring-1 ring-navy-900 bg-blue-50/20{% endif %}">
+        <a href="{% url 'students:mock_tests' %}" class="saas-card card-hover p-5 hover:border-blue-600 group {% if active_filters.category == 'FULL_LENGTH' %}border-navy-900 ring-1 ring-navy-900 bg-blue-50/20{% endif %}">
             <div class="flex items-center justify-between">
                 <span class="w-9 h-9 rounded-lg bg-slate-100 text-navy-900 flex items-center justify-center group-hover:bg-navy-900 group-hover:text-white transition-colors">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
@@ -224,7 +357,7 @@
             <p class="text-xs text-slate-500 mt-0.5">Refreshes every day (24h) &bull; Live timer active</p>
         </a>
 
-        <a href="?category=SUBJECT_WISE#section-subject-tests" class="saas-card card-hover p-5 hover:border-blue-600 group {% if active_filters.category == 'SUBJECT_WISE' %}border-navy-900 ring-1 ring-navy-900 bg-blue-50/20{% endif %}">
+        <a href="{% url 'students:subject_practice' %}" class="saas-card card-hover p-5 hover:border-blue-600 group {% if active_filters.category == 'SUBJECT_WISE' %}border-navy-900 ring-1 ring-navy-900 bg-blue-50/20{% endif %}">
             <div class="flex items-center justify-between">
                 <span class="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center group-hover:bg-navy-900 group-hover:text-white transition-colors">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
@@ -235,7 +368,7 @@
             <p class="text-xs text-slate-500 mt-0.5">Updates every 3 days &bull; Subject drills</p>
         </a>
 
-        <a href="?category=CHAPTER_WISE#section-chapter-tests" class="saas-card card-hover p-5 hover:border-blue-600 group {% if active_filters.category == 'CHAPTER_WISE' %}border-navy-900 ring-1 ring-navy-900 bg-blue-50/20{% endif %}">
+        <a href="{% url 'students:chapter_practice' %}" class="saas-card card-hover p-5 hover:border-blue-600 group {% if active_filters.category == 'CHAPTER_WISE' %}border-navy-900 ring-1 ring-navy-900 bg-blue-50/20{% endif %}">
             <div class="flex items-center justify-between">
                 <span class="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center group-hover:bg-navy-900 group-hover:text-white transition-colors">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
@@ -247,49 +380,55 @@
         </a>
     </div>
 
-    <!-- Filter Toolbar -->
-    <form method="get" class="saas-card p-4 grid sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
-        <div>
-            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Exam Track</label>
-            <select name="exam_type" class="platform-input">
-                <option value="">All (JEE Main, Advanced &amp; NEET)</option>
-                <option value="JEE_MAIN" {% if active_filters.exam_type == 'JEE_MAIN' %}selected{% endif %}>JEE Main</option>
-                <option value="JEE_ADVANCED" {% if active_filters.exam_type == 'JEE_ADVANCED' %}selected{% endif %}>JEE Advanced</option>
-                <option value="NEET" {% if active_filters.exam_type == 'NEET' %}selected{% endif %}>NEET UG</option>
-            </select>
-        </div>
-        <div>
-            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Subject</label>
-            <select name="subject" class="platform-input">
-                <option value="">All Subjects</option>
-                {% for sub in subjects %}
-                    <option value="{{ sub.slug }}" {% if active_filters.subject == sub.slug %}selected{% endif %}>{{ sub.name }}</option>
-                {% endfor %}
-            </select>
-        </div>
-        <div>
-            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Chapter</label>
-            <select name="chapter" class="platform-input">
-                <option value="">All Chapters</option>
-                {% for ch in chapters %}
-                    <option value="{{ ch.id }}" {% if active_filters.chapter == ch.id|stringformat:'s' %}selected{% endif %}>{{ ch.subject.code }}: {{ ch.name }}</option>
-                {% endfor %}
-            </select>
-        </div>
-        <div>
-            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Test Format</label>
-            <select name="category" class="platform-input">
-                <option value="">All Formats</option>
-                <option value="FULL_LENGTH" {% if active_filters.category == 'FULL_LENGTH' %}selected{% endif %}>Full-Length Mock Tests</option>
-                <option value="SUBJECT_WISE" {% if active_filters.category == 'SUBJECT_WISE' %}selected{% endif %}>Subject-Wise Tests</option>
-                <option value="CHAPTER_WISE" {% if active_filters.category == 'CHAPTER_WISE' %}selected{% endif %}>Chapter-Wise Practice</option>
-            </select>
-        </div>
-        <div class="flex gap-2">
-            <button type="submit" class="flex-1 btn-primary py-2 px-4 text-xs">Apply Filter</button>
-            <a href="{% url 'students:dashboard' %}" class="btn-secondary py-2 px-3 text-xs">Reset</a>
-        </div>
-    </form>
+    <script>
+    (function () {
+        const toggleBtn = document.getElementById('btn-toggle-quick-filters');
+        const filterForm = document.getElementById('quick-access-filter-form');
+        const subSelect = document.getElementById('quick-filter-subject');
+        const chSelect = document.getElementById('quick-filter-chapter');
+
+        toggleBtn?.addEventListener('click', () => {
+            if (!filterForm) return;
+            const hidden = filterForm.classList.toggle('hidden');
+            toggleBtn.setAttribute('aria-expanded', hidden ? 'false' : 'true');
+        });
+
+        document.querySelectorAll('[data-section-filter-toggle]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const targetId = btn.getAttribute('data-section-filter-toggle');
+                const panel = targetId ? document.getElementById(targetId) : null;
+                if (!panel) return;
+                const hidden = panel.classList.toggle('hidden');
+                btn.setAttribute('aria-expanded', hidden ? 'false' : 'true');
+            });
+        });
+
+        function filterChaptersBySubject(subjectEl, chapterEl) {
+            if (!subjectEl || !chapterEl) return;
+            const selectedSlug = subjectEl.value;
+            let selectedVisible = false;
+            Array.from(chapterEl.options).forEach((opt) => {
+                if (!opt.value) {
+                    opt.hidden = false;
+                    return;
+                }
+                const match = !selectedSlug || opt.getAttribute('data-subject-slug') === selectedSlug;
+                opt.hidden = !match;
+                if (match && opt.selected) selectedVisible = true;
+            });
+            if (chapterEl.value && !selectedVisible) {
+                chapterEl.value = '';
+            }
+        }
+        subSelect?.addEventListener('change', () => filterChaptersBySubject(subSelect, chSelect));
+        filterChaptersBySubject(subSelect, chSelect);
+
+        const chSecSub = document.getElementById('chapter-sec-filter-subject');
+        const chSecChap = document.getElementById('chapter-sec-filter-chapter');
+        chSecSub?.addEventListener('change', () => filterChaptersBySubject(chSecSub, chSecChap));
+        filterChaptersBySubject(chSecSub, chSecChap);
+    })();
+    </script>
 
     <!-- Section 1: Daily & Full-Length Mock Tests -->
     {% if not active_filters.category or active_filters.category == 'FULL_LENGTH' %}
@@ -327,20 +466,58 @@
     <!-- Section 2: Subject-Wise Mock Tests (3-Day Rotation) -->
     {% if not active_filters.category or active_filters.category == 'SUBJECT_WISE' %}
     <section id="section-subject-tests" class="space-y-4">
-        <div class="saas-card p-4 border-l-4 border-l-blue-600 flex flex-wrap items-center justify-between gap-3">
-            <div class="space-y-0.5">
-                <div class="flex flex-wrap items-center gap-2">
-                    <h2 class="font-display text-base font-bold text-navy-900">2. Subject-Wise Mock Tests</h2>
-                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-                        Updates Every 3 Days
-                    </span>
+        <div class="saas-card p-4 border-l-4 border-l-blue-600 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="space-y-0.5">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h2 class="font-display text-base font-bold text-navy-900">2. Subject-Wise Mock Tests</h2>
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                            Updates Every 3 Days
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-500">Focused Physics, Chemistry, Mathematics, Botany &amp; Zoology drills &bull; Showing {{ subject_wise_tests|length }} test{{ subject_wise_tests|length|pluralize }}</p>
                 </div>
-                <p class="text-xs text-slate-500">Focused Physics, Chemistry, Mathematics, Botany &amp; Zoology drills &bull; Showing {{ subject_wise_tests|length }} test{{ subject_wise_tests|length|pluralize }}</p>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" data-section-filter-toggle="subject-section-filter-form" aria-expanded="false"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-navy-900 text-xs font-semibold transition-colors">
+                        <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/></svg>
+                        <span>Filters</span>
+                        {% if active_filters.category == 'SUBJECT_WISE' and active_filters.exam_type or active_filters.category == 'SUBJECT_WISE' and active_filters.subject %}
+                            <span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
+                        {% endif %}
+                    </button>
+                    <div class="flex items-center gap-2 bg-blue-50/60 border border-blue-200 rounded-lg px-3 py-1.5 text-xs">
+                        <span class="text-blue-800 font-medium">Next 3-Day Refresh:</span>
+                        <span class="font-mono font-bold text-navy-900 tabular-nums" data-periodic-timer="{{ periodic_ctx.subject_refresh_iso }}">--d --:--:--</span>
+                    </div>
+                </div>
             </div>
-            <div class="flex items-center gap-2 bg-blue-50/60 border border-blue-200 rounded-lg px-3 py-1.5 text-xs">
-                <span class="text-blue-800 font-medium">Next 3-Day Refresh:</span>
-                <span class="font-mono font-bold text-navy-900 tabular-nums" data-periodic-timer="{{ periodic_ctx.subject_refresh_iso }}">--d --:--:--</span>
-            </div>
+
+            <form id="subject-section-filter-form" method="get" action="#section-subject-tests" class="hidden pt-3 border-t border-slate-100 grid sm:grid-cols-3 gap-3 items-end">
+                <input type="hidden" name="category" value="SUBJECT_WISE">
+                <div>
+                    <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Exam Track</label>
+                    <select name="exam_type" class="platform-input">
+                        <option value="">All Tracks</option>
+                        <option value="JEE_MAIN" {% if active_filters.exam_type == 'JEE_MAIN' %}selected{% endif %}>JEE Main</option>
+                        <option value="JEE_ADVANCED" {% if active_filters.exam_type == 'JEE_ADVANCED' %}selected{% endif %}>JEE Advanced</option>
+                        <option value="NEET" {% if active_filters.exam_type == 'NEET' %}selected{% endif %}>NEET UG</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Subject</label>
+                    <select name="subject" class="platform-input">
+                        <option value="">All Subjects</option>
+                        {% for sub in subjects %}
+                            <option value="{{ sub.slug }}" {% if active_filters.subject == sub.slug %}selected{% endif %}>{{ sub.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="flex gap-2">
+                    <button type="submit" class="flex-1 btn-primary py-2 px-4 text-xs">Apply Filter</button>
+                    <a href="{% url 'students:dashboard' %}#section-subject-tests" class="btn-secondary py-2 px-3 text-xs">Reset</a>
+                </div>
+            </form>
         </div>
 
         {% if subject_wise_tests %}
@@ -360,20 +537,67 @@
     <!-- Section 3: Chapter-Wise Practice Tests (Weekly Rotation) -->
     {% if not active_filters.category or active_filters.category == 'CHAPTER_WISE' %}
     <section id="section-chapter-tests" class="space-y-4">
-        <div class="saas-card p-4 border-l-4 border-l-emerald-600 flex flex-wrap items-center justify-between gap-3">
-            <div class="space-y-0.5">
-                <div class="flex flex-wrap items-center gap-2">
-                    <h2 class="font-display text-base font-bold text-navy-900">3. Chapter-Wise Practice Tests</h2>
-                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        Updates Weekly (7 Days)
-                    </span>
+        <div class="saas-card p-4 border-l-4 border-l-emerald-600 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="space-y-0.5">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h2 class="font-display text-base font-bold text-navy-900">3. Chapter-Wise Practice Tests</h2>
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            Updates Weekly (7 Days)
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-500">Weekly rotated chapter drills across JEE &amp; NEET chapters &bull; Showing {{ chapter_wise_tests|length }} test{{ chapter_wise_tests|length|pluralize }}</p>
                 </div>
-                <p class="text-xs text-slate-500">Weekly rotated chapter drills across JEE &amp; NEET chapters &bull; Showing {{ chapter_wise_tests|length }} test{{ chapter_wise_tests|length|pluralize }}</p>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" data-section-filter-toggle="chapter-section-filter-form" aria-expanded="false"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-navy-900 text-xs font-semibold transition-colors">
+                        <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/></svg>
+                        <span>Filters</span>
+                        {% if active_filters.category == 'CHAPTER_WISE' and active_filters.exam_type or active_filters.category == 'CHAPTER_WISE' and active_filters.subject or active_filters.category == 'CHAPTER_WISE' and active_filters.chapter %}
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                        {% endif %}
+                    </button>
+                    <div class="flex items-center gap-2 bg-emerald-50/60 border border-emerald-200 rounded-lg px-3 py-1.5 text-xs">
+                        <span class="text-emerald-800 font-medium">Next Weekly Refresh:</span>
+                        <span class="font-mono font-bold text-emerald-950 tabular-nums" data-periodic-timer="{{ periodic_ctx.chapter_refresh_iso }}">--d --:--:--</span>
+                    </div>
+                </div>
             </div>
-            <div class="flex items-center gap-2 bg-emerald-50/60 border border-emerald-200 rounded-lg px-3 py-1.5 text-xs">
-                <span class="text-emerald-800 font-medium">Next Weekly Refresh:</span>
-                <span class="font-mono font-bold text-emerald-950 tabular-nums" data-periodic-timer="{{ periodic_ctx.chapter_refresh_iso }}">--d --:--:--</span>
-            </div>
+
+            <form id="chapter-section-filter-form" method="get" action="#section-chapter-tests" class="hidden pt-3 border-t border-slate-100 grid sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+                <input type="hidden" name="category" value="CHAPTER_WISE">
+                <div>
+                    <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Exam Track</label>
+                    <select name="exam_type" class="platform-input">
+                        <option value="">All Tracks</option>
+                        <option value="JEE_MAIN" {% if active_filters.exam_type == 'JEE_MAIN' %}selected{% endif %}>JEE Main</option>
+                        <option value="JEE_ADVANCED" {% if active_filters.exam_type == 'JEE_ADVANCED' %}selected{% endif %}>JEE Advanced</option>
+                        <option value="NEET" {% if active_filters.exam_type == 'NEET' %}selected{% endif %}>NEET UG</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Subject</label>
+                    <select id="chapter-sec-filter-subject" name="subject" class="platform-input">
+                        <option value="">All Subjects</option>
+                        {% for sub in subjects %}
+                            <option value="{{ sub.slug }}" {% if active_filters.subject == sub.slug %}selected{% endif %}>{{ sub.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Chapter</label>
+                    <select id="chapter-sec-filter-chapter" name="chapter" class="platform-input">
+                        <option value="">All Chapters</option>
+                        {% for ch in chapters %}
+                            <option value="{{ ch.id }}" data-subject-slug="{{ ch.subject.slug }}" {% if active_filters.chapter == ch.id|stringformat:'s' %}selected{% endif %}>{{ ch.subject.code }}: {{ ch.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="flex gap-2">
+                    <button type="submit" class="flex-1 btn-primary py-2 px-4 text-xs">Apply Filter</button>
+                    <a href="{% url 'students:dashboard' %}#section-chapter-tests" class="btn-secondary py-2 px-3 text-xs">Reset</a>
+                </div>
+            </form>
         </div>
 
         {% if chapter_wise_tests %}
@@ -417,32 +641,37 @@
         </div>
         {% if recent_attempts %}
             <div class="overflow-x-auto">
-                <table class="w-full text-sm text-left table-pro">
+                <table class="w-full text-xs text-left table-pro">
                     <thead>
                         <tr>
-                            <th class="px-6 py-3">Examination</th>
-                            <th class="px-6 py-3">Track</th>
-                            <th class="px-6 py-3">Started</th>
-                            <th class="px-6 py-3">Completion Status</th>
-                            <th class="px-6 py-3 text-right">Action</th>
+                            <th class="px-5 py-3">Examination</th>
+                            <th class="px-4 py-3">Track</th>
+                            <th class="px-4 py-3">Started</th>
+                            <th class="px-4 py-3">Completion Status</th>
+                            <th class="px-5 py-3 text-right">Action</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-200">
                         {% for att in recent_attempts %}
                             <tr>
-                                <td class="px-6 py-3.5 font-medium text-navy-900">{{ att.examination.title }}</td>
-                                <td class="px-6 py-3.5 text-slate-600">{{ att.examination.get_exam_type_display }}</td>
-                                <td class="px-6 py-3.5 text-slate-500 font-mono text-xs">{{ att.started_at|date:"d M Y, h:i A" }}</td>
-                                <td class="px-6 py-3.5">
+                                <td class="px-5 py-3.5 font-semibold text-navy-900">
+                                    <div>{{ att.examination.title }}</div>
+                                    <div class="text-[11px] font-normal text-slate-500 mt-0.5">{{ att.examination.get_test_category_display }}</div>
+                                </td>
+                                <td class="px-4 py-3.5 text-slate-600 whitespace-nowrap">{{ att.examination.get_exam_type_display }}</td>
+                                <td class="px-4 py-3.5 text-slate-500 font-mono text-[11px] whitespace-nowrap">{{ att.started_at|date:"d M Y, h:i A" }}</td>
+                                <td class="px-4 py-3.5 whitespace-nowrap">
                                     {% if att.status == 'IN_PROGRESS' %}
-                                        <span class="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">In Progress</span>
+                                        <span class="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">In Progress</span>
+                                    {% elif att.id in released_results_by_attempt %}
+                                        <span class="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Released</span>
                                     {% else %}
-                                        <span class="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">{{ att.get_status_display }}</span>
+                                        <span class="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">{{ att.get_status_display }}</span>
                                     {% endif %}
                                 </td>
-                                <td class="px-6 py-3.5 text-right space-x-3">
+                                <td class="px-5 py-3.5 text-right space-x-3 whitespace-nowrap">
                                     {% if att.status == 'IN_PROGRESS' %}
-                                        <a href="{% url 'examinations:interface' att.id %}" class="text-xs font-semibold text-blue-600 hover:underline">Resume</a>
+                                        <a href="{% url 'examinations:interface' att.id %}" class="btn-primary px-3 py-1.5 text-xs">Resume</a>
                                     {% else %}
                                         {% if att.id in released_results_by_attempt %}
                                             <a href="{% url 'students:result_detail' att.id %}" class="px-2.5 py-1 rounded-md bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">View Result</a>
